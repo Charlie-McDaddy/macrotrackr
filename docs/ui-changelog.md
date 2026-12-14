@@ -4,7 +4,7 @@ The UI plan (`ui-polish-plan.html`) is a living document, not a one-off review.
 Each pass ticks its rows there and adds a line here, so the "current" column
 stays honest instead of becoming a museum of decisions already shipped.
 
-Numbers are counted from the source by `bun run ui:budgets`
+Numbers are counted from the source by `pnpm run ui:budgets`
 (`frontend/scripts/check-ui-budgets.mjs`), which fails the build when one of
 them rises.
 
@@ -89,7 +89,7 @@ them rises.
 
 ## Phase 7 — keeping it
 
-- `ui-budgets.json` + `scripts/check-ui-budgets.mjs`, wired into `bun run lint`.
+- `ui-budgets.json` + `scripts/check-ui-budgets.mjs`, wired into `pnpm run lint`.
   The numbers may fall freely; raising one requires editing the budget file in
   the same change, which puts the trade-off in the diff.
 

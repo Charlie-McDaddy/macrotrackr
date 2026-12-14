@@ -1,13 +1,14 @@
-FROM docker.io/oven/bun:1.3.14-alpine AS build
+FROM node:24-alpine AS build
+RUN npm install -g pnpm@12.10.1
 
 WORKDIR /app
 
-# Mirror the workspace layout so the root bun.lock applies as-is.
-COPY package.json bun.lock bunfig.toml ./
+# Mirror the workspace layout so the root pnpm-lock.yaml applies as-is.
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY patches ./patches
 COPY backend/package.json ./backend/package.json
 COPY frontend/package.json ./frontend/package.json
-RUN bun install --frozen-lockfile --filter macrotrackr-frontend
+RUN pnpm install --frozen-lockfile --filter macrotrackr-frontend
 
 COPY frontend/tsconfig.json ./frontend/tsconfig.json
 COPY frontend/tsconfig.app.json ./frontend/tsconfig.app.json
@@ -47,7 +48,7 @@ ENV VITE_PUBLIC_POSTHOG_KEY=$VITE_PUBLIC_POSTHOG_KEY
 ENV VITE_PUBLIC_POSTHOG_HOST=$VITE_PUBLIC_POSTHOG_HOST
 ENV VITE_CLERK_PUBLISHABLE_KEY=$VITE_CLERK_PUBLISHABLE_KEY
 
-RUN bun run build
+RUN pnpm run build
 
 FROM docker.io/library/nginx:1.27-alpine
 

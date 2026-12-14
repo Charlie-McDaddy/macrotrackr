@@ -1,5 +1,7 @@
 # Frontend Deployment Guide
 
+For the hosted web app, follow [Netlify and Supabase setup](../../docs/netlify-supabase.md).
+
 This guide covers building and serving the public frontend artifacts for self-hosted deployments.
 
 ## Build prerequisites
@@ -25,8 +27,8 @@ VITE_ANALYTICS_MODE=disabled
 ## Local production build
 
 ```bash
-bun run --cwd frontend install
-bun run --cwd frontend build
+pnpm install --frozen-lockfile
+pnpm --dir frontend run build
 ```
 
 Output is written to `frontend/dist/`.

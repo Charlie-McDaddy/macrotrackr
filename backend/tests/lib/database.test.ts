@@ -30,87 +30,80 @@ describe("database utilities", () => {
     
     return {
       prepare: vi.fn(() => mockStatement),
-      // transaction(operation) returns a function that wraps the operation
-      transaction: vi.fn((operation: () => unknown) => {
-        return () => operation();
-      }),
+      exec: vi.fn(),
     } as unknown as Database;
   };
 
   describe("withTransaction", () => {
-    it("executes operation within transaction", () => {
+    it("executes operation within transaction", async () => {
       const mockDb = createMockDb();
-      const operation = vi.fn(() => "result");
+      const operation = vi.fn(async () => "result");
 
-      const result = withTransaction(mockDb, operation);
+      const result = await withTransaction(mockDb, operation);
 
       expect(result).toBe("result");
-      expect(mockDb.transaction).toHaveBeenCalledWith(operation);
+      expect(mockDb.exec).toHaveBeenLastCalledWith("COMMIT");
     });
 
-    it("throws DatabaseError on operation failure", () => {
+    it("throws DatabaseError on operation failure", async () => {
       const mockDb = createMockDb();
-      // Make the returned transaction function throw
-      mockDb.transaction = vi.fn((_operation: () => unknown) => {
-        return () => {
-          throw new Error("Operation failed");
-        };
-      }) as never;
-
-      expect(() => withTransaction(mockDb, vi.fn())).toThrow(DatabaseError);
+      await expect(withTransaction(mockDb, async () => {
+        throw new Error("Operation failed");
+      })).rejects.toThrow(DatabaseError);
+      expect(mockDb.exec).toHaveBeenLastCalledWith("ROLLBACK");
     });
   });
 
   describe("safeQuery", () => {
-    it("returns result on successful query", () => {
+    it("returns result on successful query", async () => {
       const mockDb = createMockDb();
       const mockResult = { id: 1, name: "test" };
       
-      const result = safeQuery(mockDb, "SELECT * FROM users WHERE id = ?", [1]);
+      const result = await safeQuery(mockDb, "SELECT * FROM users WHERE id = ?", [1]);
 
       expect(result).toEqual(mockResult);
     });
 
-    it("throws DatabaseError on query failure", () => {
+    it("throws DatabaseError on query failure", async () => {
       const mockDb = createMockDb();
       mockDb.prepare = vi.fn(() => {
         throw new Error("Query failed");
       }) as never;
 
-      expect(() =>
+      await expect(
         safeQuery(mockDb, "INVALID QUERY", [])
-      ).toThrow(DatabaseError);
+      ).rejects.toThrow(DatabaseError);
     });
   });
 
   describe("safeQueryAll", () => {
-    it("returns array of results", () => {
+    it("returns array of results", async () => {
       const mockDb = createMockDb();
       const mockResults = [{ id: 1 }, { id: 2 }];
 
-      const result = safeQueryAll(mockDb, "SELECT * FROM users", []);
+      const result = await safeQueryAll(mockDb, "SELECT * FROM users", []);
 
       expect(result).toEqual(mockResults);
     });
 
-    it("throws DatabaseError on query failure", () => {
+    it("throws DatabaseError on query failure", async () => {
       const mockDb = createMockDb();
       mockDb.prepare = vi.fn(() => {
         throw new Error("Query failed");
       }) as never;
 
-      expect(() =>
+      await expect(
         safeQueryAll(mockDb, "INVALID QUERY", [])
-      ).toThrow(DatabaseError);
+      ).rejects.toThrow(DatabaseError);
     });
   });
 
   describe("safeExecute", () => {
-    it("returns changes and lastInsertRowid on success", () => {
+    it("returns changes and lastInsertRowid on success", async () => {
       const mockDb = createMockDb();
       const mockResult = { changes: 1, lastInsertRowid: 42 };
 
-      const result = safeExecute(
+      const result = await safeExecute(
         mockDb,
         "INSERT INTO users (name) VALUES (?)",
         ["test"]
@@ -119,15 +112,15 @@ describe("database utilities", () => {
       expect(result).toEqual(mockResult);
     });
 
-    it("throws DatabaseError on execution failure", () => {
+    it("throws DatabaseError on execution failure", async () => {
       const mockDb = createMockDb();
       mockDb.prepare = vi.fn(() => {
         throw new Error("Execution failed");
       }) as never;
 
-      expect(() =>
+      await expect(
         safeExecute(mockDb, "INVALID STATEMENT", [])
-      ).toThrow(DatabaseError);
+      ).rejects.toThrow(DatabaseError);
     });
   });
 });

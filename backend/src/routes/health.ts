@@ -1,6 +1,6 @@
 // src/routes/health.ts
 import { Elysia } from "elysia";
-import type { Database } from "bun:sqlite";
+import type { Database } from "../db/postgres";
 import { config } from "../config";
 import { logger } from "../lib/observability/logger";
 
@@ -28,11 +28,11 @@ export const healthRoutes = new Elysia({ name: "health-routes" })
    // Health check endpoint for monitoring
    .get(
      "/api/health",
-     (context) => {
+     async (context) => {
        try {
          // Test database connectivity
          const { db } = context as unknown as { db: Database };
-         const dbCheck = db.prepare("SELECT 1 as health").get() as
+         const dbCheck = await db.prepare("SELECT 1 as health").get() as
            | { health: number }
            | undefined;
 
@@ -67,11 +67,11 @@ export const healthRoutes = new Elysia({ name: "health-routes" })
    // Readiness probe for Kubernetes
    .get(
      "/api/health/ready",
-    (context) => {
+    async (context) => {
       try {
         // Check if all dependencies are ready
         const { db } = context as unknown as { db: Database };
-        const dbCheck = db.prepare("SELECT 1 as ready").get() as
+        const dbCheck = await db.prepare("SELECT 1 as ready").get() as
           | { ready: number }
           | undefined;
 

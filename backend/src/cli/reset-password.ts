@@ -1,4 +1,6 @@
 import { Database } from "bun:sqlite";
+import { connectPostgres } from "../db";
+import { safeExecute, safeQuery, withTransaction } from "../lib/data/database";
 import { randomBytes } from "node:crypto";
 
 import { getConfig } from "../config";
@@ -29,15 +31,16 @@ if (config.AUTH_MODE !== "local") {
 }
 
 try {
-  const db = new Database(config.DATABASE_PATH, { readwrite: true, create: false });
-  // The running server holds the same file open; wait out its writes instead of failing.
-  db.exec("PRAGMA busy_timeout = 5000;");
+  const db = config.DATABASE_URL
+    ? connectPostgres(config.DATABASE_URL)
+    : new Database(config.DATABASE_PATH, { readwrite: true, create: false });
+  if (db instanceof Database) db.exec("PRAGMA busy_timeout = 5000;");
 
-  const user = db
-    .query<{ id: number; email: string }, [string]>(
-      "SELECT id, email FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1",
-    )
-    .get(email.trim());
+  const user = await safeQuery<{ id: number; email: string }>(
+    db,
+    "SELECT id, email FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1",
+    [email.trim()],
+  );
   if (!user) {
     fail(`No account uses ${email.trim()}.`);
   }
@@ -45,11 +48,11 @@ try {
   const temporaryPassword = randomBytes(18).toString("base64url");
   const passwordHash = await hashPassword(temporaryPassword);
 
-  db.transaction(() => {
-    db.run("UPDATE users SET password = ? WHERE id = ?", [passwordHash, user.id]);
-    deleteAllUserSessions(db, user.id);
-  })();
-  db.close();
+  await withTransaction(db, async () => {
+    await safeExecute(db, "UPDATE users SET password = ? WHERE id = ?", [passwordHash, user.id]);
+    await deleteAllUserSessions(db, user.id);
+  });
+  await db.close();
 
   process.stdout.write(
     [
@@ -63,6 +66,6 @@ try {
   );
 } catch (error) {
   fail(
-    `Could not update the database at ${config.DATABASE_PATH}: ${error instanceof Error ? error.message : String(error)}`,
+    `Could not update the database at ${config.DATABASE_URL ? "Postgres" : config.DATABASE_PATH}: ${error instanceof Error ? error.message : String(error)}`,
   );
 }

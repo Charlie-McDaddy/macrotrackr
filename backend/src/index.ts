@@ -2,24 +2,20 @@ import { Elysia } from "elysia";
 import { createApp } from "./app";
 import { getConfig } from "./config";
 import { logger } from "./lib/observability/logger";
-import { createDatabase, initializeDatabase } from "./db";
+import { connectPostgres, createDatabase, initializeDatabase } from "./db";
 import { createRuntimeServices } from "./services/runtime";
 
 export interface AppBootstrapOptions {
   databasePath?: string;
 }
 
-function resolveDatabasePath(): string {
-  const runtimeConfig = getConfig();
-
-  return runtimeConfig.NODE_ENV === "test"
-    ? ":memory:"
-    : runtimeConfig.DATABASE_PATH;
-}
-
 export function createServerApp(options: AppBootstrapOptions = {}) {
-  const databasePath = options.databasePath ?? resolveDatabasePath();
-  const db = initializeDatabase(createDatabase(databasePath), databasePath);
+  const config = getConfig();
+  const testing = config.NODE_ENV === "test";
+  const databasePath = options.databasePath ?? (testing ? ":memory:" : config.DATABASE_PATH);
+  const db = !testing && options.databasePath === undefined && config.DATABASE_URL
+    ? connectPostgres(config.DATABASE_URL)
+    : initializeDatabase(createDatabase(databasePath), databasePath);
 
   createRuntimeServices(db);
 

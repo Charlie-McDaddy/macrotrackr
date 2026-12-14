@@ -43,7 +43,7 @@ vi.mock("@tanstack/react-router", () => ({
   useSearch: () => ({ redirectTo: "/home", flow: "signin", ...searchState }),
 }));
 
-vi.mock("@/config/runtime", () => ({ isClerkAuthMode: true }));
+vi.mock("@/config/runtime", () => ({ isClerkAuthMode: true, isSupabaseAuthMode: false }));
 
 vi.mock("@/components/layout/PageBackground", () => ({ default: () => null }));
 vi.mock("@/components/ui/LoadingSpinner", () => ({ default: () => null }));

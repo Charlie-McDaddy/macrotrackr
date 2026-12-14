@@ -49,12 +49,12 @@ repositories {
 
 // Fail release builds when the assets were synced from a dev profile
 // (localhost hostname / cleartext), which would ship a broken, cleartext
-// webview to the store. Run 'bun run cap:sync:prod' to fix.
+// webview to the store. Run 'pnpm run cap:sync:prod' to fix.
 tasks.register("verifyReleaseCapacitorConfig") {
     doLast {
         def capConfigFile = file("$projectDir/src/main/assets/capacitor.config.json")
         if (!capConfigFile.exists()) {
-            throw new GradleException("capacitor.config.json missing — run 'bunx cap sync' first.")
+            throw new GradleException("capacitor.config.json missing — run 'pnpm exec cap sync' first.")
         }
         def capConfig = new groovy.json.JsonSlurper().parse(capConfigFile)
         def hostname = capConfig.server?.hostname
@@ -62,7 +62,7 @@ tasks.register("verifyReleaseCapacitorConfig") {
         if (hostname != "app.macrotrackr.com" || cleartext) {
             throw new GradleException(
                 "capacitor.config.json is a dev profile (hostname=${hostname}, cleartext=${cleartext}). " +
-                "Run 'bun run cap:sync:prod' before building a release.")
+                "Run 'pnpm run cap:sync:prod' before building a release.")
         }
     }
 }

@@ -4,6 +4,7 @@ import { isAbsolute, resolve } from "node:path";
 const BaseEnvSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
   HOST: z.string().default("0.0.0.0"),
+  DATABASE_URL: z.string().regex(/^postgres(ql)?:\/\//).optional(),
   DATABASE_PATH: z
     .string()
     .default(process.env.NODE_ENV === "test" ? ":memory:" : "./macrotrackr.db")

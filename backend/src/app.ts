@@ -1,7 +1,7 @@
 import { Elysia } from "elysia";
 import { cors } from "@elysiajs/cors";
 import { openapi } from "@elysiajs/openapi";
-import type { Database } from "bun:sqlite";
+import type { Database } from "./db/postgres";
 import { config } from "./config";
 import { clerkAuthMiddleware } from "./middleware/clerk-auth";
 import { localAuthMiddleware } from "./middleware/local-auth";

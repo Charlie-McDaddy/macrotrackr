@@ -1,45 +1,32 @@
-import type { Database } from "bun:sqlite";
+import { Postgres, type Database } from "../../db/postgres";
 import { DatabaseError } from "../http/errors";
 import { loggerHelpers } from "../observability/logger";
-import { traceQuerySync } from "../observability/query-tracer";
+import { traceQuery } from "../observability/query-tracer";
 
-export function withTransaction<T>(db: Database, operation: () => T): T {
-  const transaction = db.transaction(operation);
-  try {
-    return transaction();
-  } catch (error) {
-    loggerHelpers.error(error as Error, { operation: "database_transaction" });
-    throw new DatabaseError(
-      error instanceof Error ? error.message : "Transaction failed"
-    );
-  }
-}
-
-export async function withTransactionAsync<T>(
+export async function withTransaction<T>(
   db: Database,
   operation: () => Promise<T>
 ): Promise<T> {
-  safeExecute(db, "BEGIN");
-
   try {
-    const result = await operation();
-    safeExecute(db, "COMMIT");
-    return result;
-  } catch (error) {
+    if (db instanceof Postgres) return await db.transaction(operation);
+    db.exec("BEGIN");
     try {
-      safeExecute(db, "ROLLBACK");
-    } catch (rollbackError) {
-      loggerHelpers.error(rollbackError as Error, {
-        operation: "database_transaction_rollback",
-      });
+      const result = await operation();
+      db.exec("COMMIT");
+      return result;
+    } catch (error) {
+      db.exec("ROLLBACK");
+      throw error;
     }
-
+  } catch (error) {
     loggerHelpers.error(error as Error, { operation: "database_transaction" });
     throw new DatabaseError(
       error instanceof Error ? error.message : "Transaction failed"
     );
   }
 }
+
+export const withTransactionAsync = withTransaction;
 
 export type SQLParam = string | number | boolean | null | Uint8Array;
 
@@ -51,11 +38,11 @@ export function safeQuery<T>(
   db: Database,
   query: string,
   params: SQLParam[] = []
-): T | undefined {
-  return traceQuerySync(query, params, () => {
+): Promise<T | undefined> {
+  return traceQuery(query, undefined, async () => {
     try {
       const statement = getStatement(db, query);
-      const result = statement.get(...params) as T | undefined;
+      const result = await statement.get(...params) as T | undefined;
       loggerHelpers.dbQuery("SELECT", extractTableName(query));
       return result;
     } catch (error) {
@@ -74,11 +61,11 @@ export function safeQueryAll<T>(
   db: Database,
   query: string,
   params: SQLParam[] = []
-): T[] {
-  return traceQuerySync(query, params, () => {
+): Promise<T[]> {
+  return traceQuery(query, undefined, async () => {
     try {
       const statement = getStatement(db, query);
-      const result = statement.all(...params) as T[];
+      const result = await statement.all(...params) as T[];
       loggerHelpers.dbQuery(
         "SELECT_ALL",
         extractTableName(query),
@@ -102,11 +89,11 @@ export function safeExecute(
   db: Database,
   query: string,
   params: SQLParam[] = []
-): { changes: number; lastInsertRowid: number | bigint } {
-  return traceQuerySync(query, params, () => {
+): Promise<{ changes: number; lastInsertRowid: number | bigint }> {
+  return traceQuery(query, undefined, async () => {
     try {
       const statement = getStatement(db, query);
-      const result = statement.run(...params);
+      const result = await statement.run(...params);
       loggerHelpers.dbQuery(
         getQueryOperation(query),
         extractTableName(query),

@@ -11,14 +11,14 @@ MacroTrackr is a privacy-respecting macro tracker you can use as a managed app o
 - Use the managed service for convenience or self-host the AGPLv3 code with local authentication.
 - Keep self-hosted analytics and billing disabled by default.
 
-The self-hosted backend uses SQLite with local authentication. Managed hosting infrastructure is maintained separately.
+The [Netlify and Supabase deployment](docs/netlify-supabase.md) runs the React frontend on Netlify and uses Supabase Auth, Postgres and an Edge Function for the API. Existing self-hosted SQLite installations remain supported.
 
 ## License
 
 This project is licensed under the GNU Affero General Public License v3.0.
 See `LICENSE`.
 
-## Self-Hosted Mode
+## Standalone self-hosted mode (Bun API)
 
 - `APP_MODE=self-hosted`
 - `AUTH_MODE=local`
@@ -30,7 +30,7 @@ Expected behavior:
 - Session transport via `mt_session` secure cookie + DB-backed sessions
 - Billing routes unmounted (`404` by absence)
 - Billing UI hidden
-- No email. A forgotten password is reset on the server with `bun run reset-password <email>` (see [docs/self-hosting.md](docs/self-hosting.md#resetting-a-forgotten-password))
+- No email. A forgotten password is reset on the server with `pnpm run reset-password <email>` (see [docs/self-hosting.md](docs/self-hosting.md#resetting-a-forgotten-password))
 
 ## Environment Contracts
 
@@ -60,29 +60,38 @@ Reference templates:
 
 ## Quick Start (Local Development)
 
+Use Node.js 24, pnpm 12.10.1 and a running Docker daemon. From the repository root run
+
 ```bash
-bun install
-cp backend/.env.example backend/.env.development
-cp frontend/.env.example frontend/.env.development
-bun run dev
+pnpm install --frozen-lockfile
+pnpm supabase:start
+pnpm dev:supabase
 ```
+
+Open [registration](http://localhost:5173/register). Netlify Dev starts the frontend and the Supabase CLI runs Auth, Postgres and the `api` Edge Function locally. No cloud account or separately hosted API is needed. The first start downloads Docker images. Stop Netlify Dev with Ctrl+C, then run `pnpm supabase:stop`. Run `pnpm db:migrate` after pulling new migrations and `pnpm edge:build` after changing shared API code.
+
+See [Netlify and Supabase setup](docs/netlify-supabase.md) for production configuration, email redirects, testing and limitations.
+
+### Standalone development
+
+For the older Bun API and Vite workflow, copy the examples to `backend/.env.development` and `frontend/.env.development`. Remove `DATABASE_URL` for SQLite, or point it at a separate Postgres database initialized with the baseline migration. Run `pnpm dev:standalone`. Never run the standalone local-auth API against your Supabase Auth production database.
 
 Useful scripts:
 
 ```bash
-bun run dev:backend
-bun run dev:frontend
-bun run --cwd backend test
-bun run --cwd frontend test
-bun run typecheck
-bun run lint
+pnpm run dev:backend
+pnpm run dev:frontend
+pnpm --dir backend run test
+pnpm --dir frontend run test
+pnpm run typecheck
+pnpm run lint
 ```
 
 End-to-end tests start their own frontend and backend (Clerk mode, in-memory database) and need Clerk test keys:
 
 ```bash
 cp frontend/.env.test.example frontend/.env.test   # then fill it in
-bun run --cwd frontend test:e2e
+pnpm --dir frontend run test:e2e
 ```
 
 If ports 5173 or 3000 are taken, set `E2E_FRONTEND_PORT` and `E2E_BACKEND_PORT`.
@@ -175,7 +184,7 @@ docker compose up -d
 ## Project Layout
 
 ```text
-backend/   Bun + Elysia API, SQLite schema, auth modules
+backend/   Bun + Elysia API, Postgres and SQLite adapters, auth modules
 frontend/  React + Vite app (local auth UI)
 docs/      public project docs
 ```

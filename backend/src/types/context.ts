@@ -22,7 +22,7 @@ export interface AuthenticatedContext {
 }
 
 export interface AuthenticatedContextWithDb extends AuthenticatedContext {
-  db: import("bun:sqlite").Database;
+  db: import("../db/postgres").Database;
 }
 
 export type RouteParams = Record<string, string>;

@@ -25,9 +25,10 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v6
         with:
-          bun-version: latest
+          node-version: 24
+      - uses: pnpm/action-setup@v4
 
       - name: Capture 30-day customer baseline
         env:
@@ -35,7 +36,7 @@ jobs:
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: "83196"
         run: |
-          bun run growth:report --days 30 | tee growth-report.txt
+          pnpm run growth:report --days 30 | tee growth-report.txt
           {
             echo '## 30-day customer growth report'
             echo '```text'
@@ -61,15 +62,16 @@ jobs:
     steps:
       - uses: actions/checkout@v6
 
-      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-node@v6
         with:
-          bun-version: latest
+          node-version: 24
+      - uses: pnpm/action-setup@v4
 
       - name: Install dependencies
-        run: bun install --frozen-lockfile
+        run: pnpm install --frozen-lockfile
 
       - name: Install browser
-        run: bunx playwright install --with-deps chromium
+        run: pnpm --dir frontend exec playwright install --with-deps chromium
 
       - name: Drive managed growth journey
         env:
@@ -81,7 +83,7 @@ jobs:
           POSTHOG_API_HOST: https://eu.posthog.com
           POSTHOG_PERSONAL_API_KEY: ${{ secrets.POSTHOG_PERSONAL_API_KEY }}
           POSTHOG_PROJECT_ID: "83196"
-        run: bun run test:growth-canary
+        run: pnpm --dir frontend run test:growth-canary
 
       - name: Upload browser evidence
         if: always()

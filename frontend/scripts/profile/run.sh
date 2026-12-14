@@ -34,7 +34,7 @@ export PROFILE_URL=http://localhost:$frontend_port PROFILE_API_URL=$VITE_API_URL
 # An existing build is reused, so a label can be measured again later. Delete
 # its dist directory to rebuild from the current source.
 if [ ! -d "$out/dist-$label" ]; then
-  bunx vite build --config scripts/profile/vite.config.ts --outDir "$out/dist-$label" --emptyOutDir
+  pnpm exec vite build --config scripts/profile/vite.config.ts --outDir "$out/dist-$label" --emptyOutDir
 fi
 
 # A killed backend leaves its writes in the WAL, and a plain copy drops them.
@@ -55,7 +55,7 @@ start_backend() {
   until curl -sf "$PROFILE_API_URL/api/health" >/dev/null; do sleep 0.5; done
 }
 
-bunx vite preview --config scripts/profile/vite.config.ts --outDir "$out/dist-$label" \
+pnpm exec vite preview --config scripts/profile/vite.config.ts --outDir "$out/dist-$label" \
   --port $frontend_port --strictPort >"$out/preview.log" 2>&1 &
 pids+=("$!")
 until curl -sf "$PROFILE_URL" >/dev/null; do sleep 0.5; done

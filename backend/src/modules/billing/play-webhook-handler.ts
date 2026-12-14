@@ -1,7 +1,7 @@
 // src/modules/billing/play-webhook-handler.ts
 
 import { Elysia, t } from "elysia";
-import type { Database } from "bun:sqlite";
+import type { Database } from "../../db/postgres";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { config } from "../../config";
 import { logger } from "../../lib/observability/logger";
@@ -110,7 +110,7 @@ export const playWebhookHandler = new Elysia({
     // Pub/Sub delivers at least once. Two copies of a renewal are harmless
     // because the handler is idempotent, but the dedupe keeps the log clean
     // and saves a Google round trip.
-    const alreadySeen = ctx.db
+    const alreadySeen = await ctx.db
       .prepare("SELECT 1 FROM play_billing_events WHERE id = ?")
       .get(messageId);
     if (alreadySeen) {
@@ -139,7 +139,7 @@ export const playWebhookHandler = new Elysia({
         { operation: "play_rtdn", messageId },
         "Play test notification received, configuration works",
       );
-      ctx.db
+      await ctx.db
         .prepare("INSERT INTO play_billing_events (id) VALUES (?)")
         .run(messageId);
       return { received: true, test: true };
@@ -158,7 +158,7 @@ export const playWebhookHandler = new Elysia({
         { operation: "play_rtdn", messageId, notificationType },
         "Play notification is not a subscription change we act on",
       );
-      ctx.db
+      await ctx.db
         .prepare("INSERT INTO play_billing_events (id) VALUES (?)")
         .run(messageId);
       return { received: true, skipped: "unhandled_type" };
@@ -166,7 +166,7 @@ export const playWebhookHandler = new Elysia({
 
     try {
       await applyPlayNotification(ctx.db, purchaseToken, notificationType);
-      ctx.db
+      await ctx.db
         .prepare("INSERT INTO play_billing_events (id) VALUES (?)")
         .run(messageId);
       return { received: true, messageId, notificationType };
@@ -221,14 +221,14 @@ async function applyPlayNotification(
   // Find the account this purchase belongs to. A brand new token arrives here
   // only if the app never reached our verify endpoint, in which case the
   // linked token from the previous subscription is the way back to the user.
-  let owner = db
+  let owner = await db
     .prepare(
       "SELECT user_id FROM subscriptions WHERE provider = 'play' AND provider_subscription_id = ?",
     )
     .get(purchaseToken) as { user_id: number } | undefined;
 
   if (!owner && purchase.linkedPurchaseToken) {
-    owner = db
+    owner = await db
       .prepare(
         "SELECT user_id FROM subscriptions WHERE provider = 'play' AND provider_subscription_id = ?",
       )

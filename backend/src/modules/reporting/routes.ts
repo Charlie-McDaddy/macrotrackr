@@ -97,7 +97,7 @@ export const reportingRoutes = new Elysia({ prefix: "/api/reporting" })
   )
   .get(
     "/expenditure",
-    (rawContext: unknown) => {
+    async (rawContext: unknown) => {
       const context = rawContext as ExpenditureRouteContext;
       const { authenticatedUser, query, db } = context;
       if (authenticatedUser.userId === null) {

@@ -43,39 +43,56 @@ export function traceQuerySync<T>(
   try {
     return fn();
   } finally {
-    const duration = Date.now() - start;
-    const threshold =
-      duration >= CRITICAL_QUERY_THRESHOLD_MS
-        ? "critical"
-        : duration >= SLOW_QUERY_THRESHOLD_MS
-          ? "warning"
-          : "ok";
+    recordTrace(query, params, start);
+  }
+}
 
-    const trace: QueryTrace = {
-      query: query.substring(0, 200),
-      duration,
-      timestamp: new Date(),
-      params: params?.slice(0, 10),
-      threshold,
-    };
+export async function traceQuery<T>(
+  query: string,
+  params: unknown[] | undefined,
+  fn: () => Promise<T>,
+): Promise<T> {
+  const start = Date.now();
+  try {
+    return await fn();
+  } finally {
+    recordTrace(query, params, start);
+  }
+}
 
-    traceRing[traceHead] = trace;
-    traceHead = (traceHead + 1) % MAX_TRACES;
-    if (traceCount < MAX_TRACES) {
-      traceCount++;
-    }
+function recordTrace(query: string, params: unknown[] | undefined, start: number) {
+  const duration = Date.now() - start;
+  const threshold =
+    duration >= CRITICAL_QUERY_THRESHOLD_MS
+      ? "critical"
+      : duration >= SLOW_QUERY_THRESHOLD_MS
+        ? "warning"
+        : "ok";
 
-    if (threshold === "critical") {
-      logger.error(
-        { query: trace.query, params: trace.params },
-        `CRITICAL SLOW QUERY (${duration}ms)`,
-      );
-    } else if (threshold === "warning") {
-      logger.warn(
-        { query: trace.query, params: trace.params },
-        `SLOW QUERY (${duration}ms)`,
-      );
-    }
+  const trace: QueryTrace = {
+    query: query.substring(0, 200),
+    duration,
+    timestamp: new Date(),
+    params: params?.slice(0, 10),
+    threshold,
+  };
+
+  traceRing[traceHead] = trace;
+  traceHead = (traceHead + 1) % MAX_TRACES;
+  if (traceCount < MAX_TRACES) {
+    traceCount++;
+  }
+
+  if (threshold === "critical") {
+    logger.error(
+      { query: trace.query, params: trace.params },
+      `CRITICAL SLOW QUERY (${duration}ms)`,
+    );
+  } else if (threshold === "warning") {
+    logger.warn(
+      { query: trace.query, params: trace.params },
+      `SLOW QUERY (${duration}ms)`,
+    );
   }
 }
 

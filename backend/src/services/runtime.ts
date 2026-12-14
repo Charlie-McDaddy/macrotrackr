@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite";
+import type { Database } from "../db/postgres";
 import { type CacheService, createCacheService } from "./cache-service";
 import {
   configureMetricsRegistry,

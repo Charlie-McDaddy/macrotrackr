@@ -89,7 +89,7 @@ export const macroEntryRoutes = new Elysia()
           throw new BadRequestError("Date range is required");
         }
 
-        const result = safeQuery<{
+        const result = await safeQuery<{
           protein: number;
           carbs: number;
           fats: number;
@@ -175,9 +175,9 @@ export const macroEntryRoutes = new Elysia()
 
         const visibleWhere = buildWhereClause(isRestricted);
 
-        const countResult = safeQuery<{ count: number }>(
+        const countResult = await safeQuery<{ count: number }>(
           db,
-          `SELECT COUNT(*) as count FROM macro_entries WHERE ${visibleWhere.where}`,
+          `SELECT CAST(COUNT(*) AS INTEGER) AS count FROM macro_entries WHERE ${visibleWhere.where}`,
           visibleWhere.parameters,
         );
         const visibleTotal = countResult?.count ?? 0;
@@ -185,9 +185,9 @@ export const macroEntryRoutes = new Elysia()
         let totalAvailable = visibleTotal;
         if (isRestricted) {
           const totalWhere = buildWhereClause(false);
-          const totalAvailableResult = safeQuery<{ count: number }>(
+          const totalAvailableResult = await safeQuery<{ count: number }>(
             db,
-            `SELECT COUNT(*) as count FROM macro_entries WHERE ${totalWhere.where}`,
+            `SELECT CAST(COUNT(*) AS INTEGER) AS count FROM macro_entries WHERE ${totalWhere.where}`,
             totalWhere.parameters,
           );
           totalAvailable = totalAvailableResult?.count ?? 0;
@@ -200,7 +200,7 @@ export const macroEntryRoutes = new Elysia()
            LIMIT ? OFFSET ?`;
         const historyParams = [...visibleWhere.parameters, limit, offset];
 
-        const historyResult = safeQueryAll<
+        const historyResult = await safeQueryAll<
           MacroEntryRow & { ingredients: string }
         >(db, historyQuery, historyParams);
 
@@ -310,11 +310,11 @@ export const macroEntryRoutes = new Elysia()
           : null;
 
         const { result, created, trackedThirdDay, wasFirstMeal } =
-          withTransaction(db, () => {
+          await withTransaction(db, async () => {
             // Bounded O(1) index lookup instead of scanning every entry for the user.
             // We only need to know whether the user has 0 days logged (first meal)
             // or exactly 2 distinct days logged that do not include entryDate (third day).
-            const existingDates = safeQueryAll<{ entry_date: string }>(
+            const existingDates = await safeQueryAll<{ entry_date: string }>(
               db,
               `SELECT DISTINCT entry_date
                  FROM macro_entries
@@ -323,7 +323,7 @@ export const macroEntryRoutes = new Elysia()
               [internalUserId],
             );
 
-            const inserted = safeQuery<MacroEntryRow>(
+            const inserted = await safeQuery<MacroEntryRow>(
               db,
               `INSERT INTO macro_entries (user_id, protein, carbs, fats, meal_type, meal_name, entry_date, entry_time, ingredients, client_id, client_updated_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -347,7 +347,7 @@ export const macroEntryRoutes = new Elysia()
             return {
               result:
                 inserted ??
-                safeQuery<MacroEntryRow>(
+                await safeQuery<MacroEntryRow>(
                   db,
                   `SELECT ${ENTRY_COLUMNS} FROM macro_entries WHERE user_id = ? AND client_id = ?`,
                   [internalUserId, entryClientId],
@@ -460,11 +460,11 @@ export const macroEntryRoutes = new Elysia()
 
         const dates = new Set<string>();
 
-        const activation = withTransaction(db, () => {
-          const progressBefore = safeQuery<TrackingProgress>(
+        const activation = await withTransaction(db, async () => {
+          const progressBefore = await safeQuery<TrackingProgress>(
             db,
-            `SELECT COUNT(*) AS entryCount,
-                    COUNT(DISTINCT entry_date) AS distinctDays
+            `SELECT CAST(COUNT(*) AS INTEGER) AS "entryCount",
+                    CAST(COUNT(DISTINCT entry_date) AS INTEGER) AS "distinctDays"
                FROM macro_entries
               WHERE user_id = ?`,
             [internalUserId],
@@ -483,7 +483,7 @@ export const macroEntryRoutes = new Elysia()
               const date = normalizeDate(entry.entryDate) ?? entry.entryDate;
               dates.add(date);
               const time = normalizeTime(entry.entryTime, entry.mealType);
-              insertMacroStmt.run(
+              await insertMacroStmt.run(
                 internalUserId,
                 Math.max(0, entry.protein),
                 Math.max(0, entry.carbs),
@@ -511,15 +511,15 @@ export const macroEntryRoutes = new Elysia()
                 dates.add(dateOnly);
               }
               const id = generateId("wl");
-              insertWeightStmt.run(id, internalUserId, date, wl.weight);
+              await insertWeightStmt.run(id, internalUserId, date, wl.weight);
             }
           }
 
           const progressAfter =
-            safeQuery<TrackingProgress>(
+            await safeQuery<TrackingProgress>(
               db,
-              `SELECT COUNT(*) AS entryCount,
-                    COUNT(DISTINCT entry_date) AS distinctDays
+              `SELECT CAST(COUNT(*) AS INTEGER) AS "entryCount",
+                    CAST(COUNT(DISTINCT entry_date) AS INTEGER) AS "distinctDays"
                FROM macro_entries
               WHERE user_id = ?`,
               [internalUserId],
@@ -613,7 +613,7 @@ export const macroEntryRoutes = new Elysia()
           throw new NotFoundError("Macro entry ID is required");
         }
 
-        const result = safeExecute(
+        const result = await safeExecute(
           db,
           "DELETE FROM macro_entries WHERE id = ? AND user_id = ?",
           [entryId, internalUserId],
@@ -662,7 +662,7 @@ export const macroEntryRoutes = new Elysia()
           client_updated_at: Date.now(),
         });
 
-        const result = safeQuery<MacroEntryRow>(
+        const result = await safeQuery<MacroEntryRow>(
           db,
           `UPDATE macro_entries SET ${setClause}
            WHERE id = ? AND user_id = ?
@@ -671,7 +671,7 @@ export const macroEntryRoutes = new Elysia()
         );
 
         if (!result) {
-          const exists = safeQuery<{ id: number }>(
+          const exists = await safeQuery<{ id: number }>(
             db,
             "SELECT id FROM macro_entries WHERE id = ? AND user_id = ?",
             [entryId, internalUserId],
@@ -720,7 +720,7 @@ export const macroEntryRoutes = new Elysia()
           client_updated_at: clientUpdatedAt,
         });
 
-        const updated = safeQuery<MacroEntryRow>(
+        const updated = await safeQuery<MacroEntryRow>(
           db,
           `UPDATE macro_entries SET ${setClause}
            WHERE user_id = ? AND client_id = ?
@@ -735,7 +735,7 @@ export const macroEntryRoutes = new Elysia()
         }
 
         // A replayed or out-of-order edit is ignored and the current row returned.
-        const existing = safeQuery<MacroEntryRow>(
+        const existing = await safeQuery<MacroEntryRow>(
           db,
           `SELECT ${ENTRY_COLUMNS} FROM macro_entries WHERE user_id = ? AND client_id = ?`,
           [internalUserId, clientId],
@@ -766,7 +766,7 @@ export const macroEntryRoutes = new Elysia()
         const internalUserId = context.authenticatedUser.userId;
         const clientId = params?.clientId as string;
 
-        const result = safeExecute(
+        const result = await safeExecute(
           db,
           "DELETE FROM macro_entries WHERE user_id = ? AND client_id = ?",
           [internalUserId, clientId],

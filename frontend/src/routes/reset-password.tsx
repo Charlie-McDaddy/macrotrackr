@@ -1,7 +1,8 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 
-import { isLocalAuthMode } from "@/config/runtime";
+import { isLocalAuthMode, isSupabaseAuthMode } from "@/config/runtime";
 import AuthPageShell from "@/features/auth/components/AuthPageShell";
+import { SupabaseReset } from "@/features/auth/components/SupabaseReset";
 import { SUPPORT_EMAIL, SUPPORT_EMAIL_MAILTO } from "@/utils/appConstants";
 
 export const Route = createFileRoute("/reset-password")({
@@ -19,6 +20,7 @@ const LINK_CLASS =
 
 function ResetPasswordRoute() {
   const { returnTo } = Route.useSearch();
+  if (isSupabaseAuthMode) return <SupabaseReset />;
 
   return (
     <AuthPageShell

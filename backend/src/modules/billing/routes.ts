@@ -546,7 +546,7 @@ export const billingRoutes = new Elysia({ prefix: "/api/billing" })
 
             // One purchase, one account. Without this a token could be passed
             // around to unlock any number of accounts.
-            const claimedBy = context.db
+            const claimedBy = await context.db
               .prepare(
                 "SELECT user_id FROM subscriptions WHERE provider = 'play' AND provider_subscription_id = ?",
               )

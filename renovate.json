@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", "schedule:weekly"],
-  "enabledManagers": ["bun", "github-actions", "dockerfile"],
+  "enabledManagers": ["npm", "github-actions", "dockerfile"],
   "osvVulnerabilityAlerts": true,
   "lockFileMaintenance": { "enabled": true },
   "packageRules": [

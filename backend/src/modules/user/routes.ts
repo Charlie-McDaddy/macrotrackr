@@ -30,6 +30,7 @@ type UnitSystem = "metric" | "imperial";
 type UserRouteContext = AuthenticatedRouteContextWithUser<
   Record<string, unknown>
 > & {
+  deleteSupabaseAccount?: () => Promise<void>;
   /** Present in clerk auth mode; absent when self-hosted with local auth. */
   clerkClient?: {
     users?: { deleteUser?: (clerkUserId: string) => Promise<unknown> };
@@ -102,7 +103,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
             );
 
             // Fetch user details
-            const dbResult = safeQuery<UserDetailsResult>(
+            const dbResult = await safeQuery<UserDetailsResult>(
               db,
               `SELECT u.id, u.email, u.first_name, u.last_name, u.created_at,
                     u.subscription_status,
@@ -222,7 +223,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
             return await withTransactionAsync(db, async () => {
               // Check for current weight before updates
               let currentWeight: number | null = null;
-              const currentDetails = safeQuery<{ weight: number | null }>(
+              const currentDetails = await safeQuery<{ weight: number | null }>(
                 db,
                 "SELECT weight FROM user_details WHERE user_id = ?",
                 [internalUserId],
@@ -231,9 +232,12 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
                 currentWeight = currentDetails.weight;
               }
 
+              if (context.deleteSupabaseAccount && email !== undefined) {
+                throw new BadRequestError("Email changes must go through Supabase Auth.");
+              }
               // Check if email is already in use
               if (email !== undefined) {
-                const existingEmail = safeQuery<{ id: number }>(
+                const existingEmail = await safeQuery<{ id: number }>(
                   db,
                   "SELECT id FROM users WHERE email = ? AND id != ?",
                   [email, internalUserId],
@@ -264,7 +268,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
 
               if (userUpdateFields.length > 0) {
                 userParams.push(internalUserId);
-                safeExecute(
+                await safeExecute(
                   db,
                   `UPDATE users SET ${userUpdateFields.join(
                     ", ",
@@ -274,7 +278,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
               }
 
               // Upsert user_details
-              safeExecute(
+              await safeExecute(
                 db,
                 `INSERT INTO user_details (
                    user_id, date_of_birth, height, weight, gender, activity_level, unit_system, updated_at
@@ -301,7 +305,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
 
               // Not COALESCE like the rest: null is how the user clears it.
               if (expenditureOverride !== undefined) {
-                safeExecute(
+                await safeExecute(
                   db,
                   "UPDATE user_details SET expenditure_override = ? WHERE user_id = ?",
                   [expenditureOverride, internalUserId],
@@ -317,7 +321,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
                 const logTimestamp = new Date().toISOString(); // Use full timestamp
                 const logId = generateId();
 
-                safeExecute(
+                await safeExecute(
                   db,
                   "INSERT INTO weight_log (id, user_id, timestamp, weight) VALUES (?, ?, ?, ?)",
                   [logId, internalUserId, logTimestamp, weight],
@@ -408,7 +412,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
             const { profileCompleted, response } = await withTransactionAsync(
               db,
               async () => {
-                const existingDetails = safeQuery<{
+                const existingDetails = await safeQuery<{
                   date_of_birth: string | null;
                 }>(
                   db,
@@ -417,7 +421,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
                 );
 
                 // Upsert user_details
-                safeExecute(
+                await safeExecute(
                   db,
                   `INSERT INTO user_details (
                    user_id, date_of_birth, height, weight, gender, activity_level, switching_source, unit_system, updated_at
@@ -449,7 +453,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
                   const logTimestamp = new Date().toISOString(); // Use full timestamp
                   const logId = generateId();
 
-                  safeExecute(
+                  await safeExecute(
                     db,
                     "INSERT INTO weight_log (id, user_id, timestamp, weight) VALUES (?, ?, ?, ?)",
                     [logId, internalUserId, logTimestamp, weight],
@@ -530,7 +534,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
               );
             }
 
-            const existing = safeQuery<{
+            const existing = await safeQuery<{
               id: number;
               subscription_status: string | null;
             }>(
@@ -550,6 +554,12 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
               );
             }
 
+            // Supabase deletes the profile and its children through the auth FK.
+            if (context.deleteSupabaseAccount) {
+              await context.deleteSupabaseAccount();
+              return { success: true, message: "Your account and all associated data have been deleted." };
+            }
+
             // Clerk first: if it fails we still have a local row to retry
             // with. Doing it the other way round can orphan a Clerk identity
             // whose local account is already gone.
@@ -567,7 +577,7 @@ export const userRoutes = new Elysia({ prefix: "/api/user" })
               }
             }
 
-            const result = safeExecute(db, "DELETE FROM users WHERE id = ?", [
+            const result = await safeExecute(db, "DELETE FROM users WHERE id = ?", [
               internalUserId,
             ]);
 

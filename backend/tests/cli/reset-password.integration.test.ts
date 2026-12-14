@@ -60,8 +60,8 @@ describe("bun run reset-password", () => {
       }),
     );
 
-  const sessionIsValid = (sessionCookie: string) =>
-    resolveSession(
+  const sessionIsValid = async (sessionCookie: string) =>
+    await resolveSession(
       db,
       new Request("http://localhost/api/auth/session", {
         headers: { Cookie: sessionCookie },
@@ -104,7 +104,7 @@ describe("bun run reset-password", () => {
   it("sets a temporary password that signs in, and signs out every old session", async () => {
     const signedIn = await login("ada@example.com", "original-password");
     const oldSessionCookie = signedIn.headers.get("set-cookie")!.split(";")[0]!;
-    expect(sessionIsValid(oldSessionCookie)).toBe(true);
+    expect(await sessionIsValid(oldSessionCookie)).toBe(true);
 
     const result = runCli(["ADA@Example.com"]);
 
@@ -112,7 +112,7 @@ describe("bun run reset-password", () => {
     const temporaryPassword = result.stdout.match(/Temporary password: (\S+)/)?.[1];
     expect(temporaryPassword).toHaveLength(24);
     expect(result.stdout).toContain("set a new password in Settings");
-    expect(sessionIsValid(oldSessionCookie)).toBe(false);
+    expect(await sessionIsValid(oldSessionCookie)).toBe(false);
     expect((await login("ada@example.com", "original-password")).status).toBe(401);
     expect((await login("ada@example.com", temporaryPassword!)).status).toBe(200);
   });

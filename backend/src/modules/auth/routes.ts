@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite";
+import type { Database } from "../../db/postgres";
 import type { ClerkClient } from "elysia-clerk";
 import { Elysia } from "elysia";
 import {
@@ -210,13 +210,13 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
 
           if (
             !getConfig().ENABLE_SIGNUPS &&
-            safeQuery<{ id: number }>(db, "SELECT id FROM users LIMIT 1")
+            await safeQuery<{ id: number }>(db, "SELECT id FROM users LIMIT 1")
           ) {
             throw new AuthorizationError("Sign-ups are disabled on this server.");
           }
 
           const email = body.email.trim().toLowerCase();
-          const existing = safeQuery<{ id: number }>(
+          const existing = await safeQuery<{ id: number }>(
             db,
             "SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1",
             [email],
@@ -229,10 +229,10 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
 
           const passwordHash = await hashPassword(body.password);
 
-          const userId = withTransaction(db, () => {
-            const result = safeExecute(
+          const userId = await withTransaction(db, async () => {
+            const result = await safeExecute(
               db,
-              "INSERT INTO users (email, first_name, last_name, password) VALUES (?, ?, ?, ?)",
+              "INSERT INTO users (email, first_name, last_name, password) VALUES (?, ?, ?, ?) RETURNING id",
               [
                 email,
                 body.firstName.trim(),
@@ -242,14 +242,14 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             );
             const insertedId = Number(result.lastInsertRowid);
 
-            safeExecute(
+            await safeExecute(
               db,
               `INSERT INTO user_details (user_id, date_of_birth, height, weight, gender, activity_level)
                VALUES (?, NULL, NULL, NULL, NULL, NULL)`,
               [insertedId],
             );
 
-            safeExecute(
+            await safeExecute(
               db,
               `INSERT INTO macro_targets (user_id, protein_percentage, carbs_percentage, fats_percentage, locked_macros)
                VALUES (?, 30, 40, 30, '[]')`,
@@ -259,7 +259,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             return insertedId;
           });
 
-          const { token } = createSession(db, userId, {
+          const { token } = await createSession(db, userId, {
             ip: getClientIp(request),
             userAgent: request.headers.get("user-agent"),
           });
@@ -305,7 +305,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
           }
 
           const email = body.email.trim().toLowerCase();
-          const user = safeQuery<UserRow>(
+          const user = await safeQuery<UserRow>(
             db,
             "SELECT id, email, first_name, last_name, password FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1",
             [email],
@@ -328,7 +328,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             throw new AuthenticationError("Invalid email or password.");
           }
 
-          const { token } = createSession(db, user.id, {
+          const { token } = await createSession(db, user.id, {
             ip: getClientIp(request),
             userAgent: request.headers.get("user-agent"),
           });
@@ -368,7 +368,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             );
           }
 
-          deleteSession(db, auth.sessionId);
+          await deleteSession(db, auth.sessionId);
           clearSessionCookie(context);
 
           return {
@@ -398,7 +398,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             );
           }
 
-          deleteAllUserSessions(db, auth.userId);
+          await deleteAllUserSessions(db, auth.userId);
           publishUserSyncEvent(auth.userId, "session_revoked");
           clearSessionCookie(context);
 
@@ -434,7 +434,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             };
           }
 
-          const user = safeQuery<{
+          const user = await safeQuery<{
             id: number;
             email: string;
             first_name: string;
@@ -491,7 +491,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
           const userId = auth.userId;
           const sessionId = auth.sessionId;
 
-          const currentUser = safeQuery<Pick<UserRow, "password">>(
+          const currentUser = await safeQuery<Pick<UserRow, "password">>(
             db,
             "SELECT password FROM users WHERE id = ? LIMIT 1",
             [userId],
@@ -510,17 +510,17 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
 
           const nextPasswordHash = await hashPassword(body.newPassword);
 
-          withTransaction(db, () => {
-            safeExecute(db, "UPDATE users SET password = ? WHERE id = ?", [
+          await withTransaction(db, async () => {
+            await safeExecute(db, "UPDATE users SET password = ? WHERE id = ?", [
               nextPasswordHash,
               userId,
             ]);
-            deleteAllUserSessions(db, userId);
+            await deleteAllUserSessions(db, userId);
           });
 
           publishUserSyncEvent(userId, "session_revoked");
 
-          const { token } = createSession(db, userId, {
+          const { token } = await createSession(db, userId, {
             ip: getClientIp(request),
             userAgent: request.headers.get("user-agent"),
           });
@@ -531,8 +531,8 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             throw new BadRequestError("Unable to rotate session");
           }
 
-          deleteAllSessionsExcept(db, userId, newSessionId);
-          deleteSession(db, sessionId);
+          await deleteAllSessionsExcept(db, userId, newSessionId);
+          await deleteSession(db, sessionId);
 
           return {
             success: true,
@@ -590,13 +590,13 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             );
           }
 
-          const existingByClerkId = safeQuery<UserRow & { email: string }>(
+          const existingByClerkId = await safeQuery<UserRow & { email: string }>(
             db,
             "SELECT id, email FROM users WHERE clerk_id = ?",
             [clerkUserId],
           );
 
-          const existingByEmail = safeQuery<
+          const existingByEmail = await safeQuery<
             UserRow & { clerk_id: string | null; email: string }
           >(
             db,
@@ -608,7 +608,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             const currentEmail = existingByClerkId.email;
             let emailToUpdate = email;
 
-            const emailOwner = safeQuery<{
+            const emailOwner = await safeQuery<{
               id: number;
               clerk_id: string | null;
             }>(
@@ -621,7 +621,7 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
               emailToUpdate = currentEmail;
             }
 
-            safeExecute(
+            await safeExecute(
               db,
               "UPDATE users SET clerk_id = ?, email = ?, first_name = ?, last_name = ? WHERE id = ?",
               [
@@ -657,22 +657,22 @@ export const authRoutes = new Elysia({ prefix: "/api/auth" })
             );
           }
 
-          const userData = withTransaction(db, () => {
-            const userResult = safeExecute(
+          const userData = await withTransaction(db, async () => {
+            const userResult = await safeExecute(
               db,
-              "INSERT INTO users (email, first_name, last_name, clerk_id) VALUES (?, ?, ?, ?)",
+              "INSERT INTO users (email, first_name, last_name, clerk_id) VALUES (?, ?, ?, ?) RETURNING id",
               [email, firstName, lastName, clerkUserId],
             );
             const userId = Number(userResult.lastInsertRowid);
 
-            safeExecute(
+            await safeExecute(
               db,
               `INSERT INTO user_details (user_id, date_of_birth, height, weight, gender, activity_level)
                VALUES (?, NULL, NULL, NULL, NULL, NULL)`,
               [userId],
             );
 
-            safeExecute(
+            await safeExecute(
               db,
               `INSERT INTO macro_targets (user_id, protein_percentage, carbs_percentage, fats_percentage, locked_macros)
                VALUES (?, 30, 40, 30, '[]')`,
@@ -771,7 +771,7 @@ export function isSessionFresh(lastUsedAt: string): boolean {
   return Date.now() - last <= SESSION_SLIDING_TTL_MS;
 }
 
-export function clearCurrentSession(db: Database, request: Request): void {
+export async function clearCurrentSession(db: Database, request: Request): Promise<void> {
   const token = readSessionTokenFromRequest(request);
   if (!token) {
     return;
@@ -782,5 +782,5 @@ export function clearCurrentSession(db: Database, request: Request): void {
     return;
   }
 
-  deleteSession(db, sessionId);
+  await deleteSession(db, sessionId);
 }

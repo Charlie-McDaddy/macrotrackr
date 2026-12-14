@@ -1,10 +1,12 @@
 import { api, apiClient, unwrap } from "@/api/core";
+import { isSupabaseAuthMode } from "@/config/runtime";
 import { removeToken, setToken } from "@/utils/tokenStorage";
 
 export interface AuthSuccessResponse {
   success: boolean;
   message?: string;
   token?: string;
+  confirmationRequired?: boolean;
   user?: {
     id: number;
     email: string;
@@ -55,10 +57,33 @@ export interface LocalSessionResponse {
 // Authorization header is present.
 const withoutAuthHeader = { fetch: { headers: {} } };
 
+async function auth() {
+  const { supabaseAuth } = await import("./supabase");
+
+  return supabaseAuth();
+}
+
+async function signOut(scope: "local" | "global") {
+  const { error } = await (await auth()).signOut({ scope });
+  if (error) throw error;
+
+  return { success: true };
+}
+
 export const authApi = {
   register: async (payload: RegisterPayload): Promise<AuthSuccessResponse> => {
     removeToken();
     apiClient.setAuthToken(null);
+    if (isSupabaseAuthMode) {
+      const { email, password, firstName, lastName } = payload;
+      const { data, error } = await (await auth()).signUp({
+        email, password,
+        options: { data: { firstName, lastName }, emailRedirectTo: location.origin + "/login" },
+      });
+      if (error) throw error;
+
+      return { success: true, confirmationRequired: !data.session };
+    }
     const res = await unwrap(api.api.auth.register.post(payload, withoutAuthHeader));
     if (res.token) {
       setToken(res.token);
@@ -71,6 +96,12 @@ export const authApi = {
   login: async (payload: LoginPayload): Promise<AuthSuccessResponse> => {
     removeToken();
     apiClient.setAuthToken(null);
+    if (isSupabaseAuthMode) {
+      const { error } = await (await auth()).signInWithPassword(payload);
+      if (error) throw error;
+
+      return { success: true };
+    }
     const res = await unwrap(api.api.auth.login.post(payload, withoutAuthHeader));
     if (res.token) {
       setToken(res.token);
@@ -82,6 +113,8 @@ export const authApi = {
 
   logout: async (): Promise<{ success: boolean; message?: string }> => {
     try {
+      if (isSupabaseAuthMode) return await signOut("local");
+
       return await unwrap(api.api.auth.logout.post());
     } finally {
       removeToken();
@@ -91,6 +124,8 @@ export const authApi = {
 
   logoutAll: async (): Promise<{ success: boolean; message?: string }> => {
     try {
+      if (isSupabaseAuthMode) return await signOut("global");
+
       return await unwrap(api.api.auth["logout-all"].post());
     } finally {
       removeToken();
@@ -99,13 +134,25 @@ export const authApi = {
   },
 
   getSession: async (): Promise<LocalSessionResponse> =>
-    unwrap(api.api.auth.session.get()),
+    isSupabaseAuthMode && !(await apiClient.getAuthToken())
+      ? { authenticated: false, user: null }
+      : unwrap(api.api.auth.session.get()),
 
   changePassword: async ({
     currentPassword,
     newPassword,
-  }: ChangePasswordPayload): Promise<{ success: boolean; message?: string }> =>
-    unwrap(api.api.auth["change-password"].post({ currentPassword, newPassword })),
+  }: ChangePasswordPayload): Promise<{ success: boolean; message?: string }> => {
+    if (isSupabaseAuthMode) {
+      const { error } = await (await auth()).updateUser({
+        current_password: currentPassword, password: newPassword,
+      });
+      if (error) throw error;
+
+      return { success: true };
+    }
+
+    return unwrap(api.api.auth["change-password"].post({ currentPassword, newPassword }));
+  },
 
   /**
    * Swaps an Android Google ID token for a Clerk sign-in ticket, or null when

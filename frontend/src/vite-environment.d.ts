@@ -7,7 +7,9 @@ interface ImportMetaEnvironment {
 	readonly VITE_DOCS_URL?: string;
 	readonly VITE_PUBLIC_APP_NAME?: string;
 	readonly VITE_SUPPORT_EMAIL?: string;
-	readonly VITE_AUTH_MODE?: "clerk" | "local";
+	readonly VITE_AUTH_MODE?: "clerk" | "local" | "supabase";
+	readonly VITE_SUPABASE_URL?: string;
+	readonly VITE_SUPABASE_PUBLISHABLE_KEY?: string;
 	readonly VITE_BILLING_MODE?: "managed" | "disabled";
 	readonly VITE_ANALYTICS_MODE?: "posthog" | "disabled";
 	readonly VITE_GOOGLE_PLAY_PRODUCT_ID_MONTHLY?: string;

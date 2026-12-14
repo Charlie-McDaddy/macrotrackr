@@ -1,5 +1,5 @@
 import { Elysia } from "elysia";
-import type { Database } from "bun:sqlite";
+import type { Database } from "../db/postgres";
 
 import { resolveSession } from "../lib/auth/session";
 import { logger } from "../lib/observability/logger";
@@ -47,7 +47,7 @@ export function isLocalAuthExemptPath(path: string): boolean {
 export const localAuthMiddleware = new Elysia({ name: "local-auth" })
   .resolve(
     { as: "scoped" },
-    (context: {
+    async (context: {
       db?: Database;
       request?: Request;
       path?: string;
@@ -61,7 +61,7 @@ export const localAuthMiddleware = new Elysia({ name: "local-auth" })
         };
       }
 
-      const session = resolveSession(db, request);
+      const session = await resolveSession(db, request);
       if (!session) {
         return {
           user: null,

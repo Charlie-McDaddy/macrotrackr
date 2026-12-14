@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
 import { api, getFullUrl, unwrap } from "@/api/core";
+import { isSupabaseAuthMode } from "@/config/runtime";
 
 /**
  * EventSource cannot send an Authorization header, so the stream has to carry
@@ -129,6 +130,15 @@ export function useRealtimeSync(isAuthenticated: boolean) {
       typeof EventSource === "undefined"
     ) {
       return;
+    }
+
+    // Serverless requests do not share the long-lived server's event bus.
+    if (isSupabaseAuthMode) {
+      const timer = window.setInterval(() => {
+        if (document.visibilityState === "visible") invalidateQueriesForTopic(queryClient, "all");
+      }, 60_000);
+
+      return () => window.clearInterval(timer);
     }
 
     let eventSource: EventSource | null = null;

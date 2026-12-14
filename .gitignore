@@ -81,3 +81,12 @@ assets/
 
 # SEO audit artifacts (claude-seo)
 macrotrackr.com-audit/
+
+# Netlify Dev and Supabase state
+.netlify/
+supabase/.temp/
+supabase/.branches/
+
+# Generated Supabase Edge bundle and local credentials
+supabase/functions/api/bundle.js
+supabase/functions/.env*

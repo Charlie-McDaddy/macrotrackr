@@ -143,7 +143,7 @@ export const savedMealRoutes = new Elysia({ prefix: "/api/saved-meals" })
 
           const userId = internalUserId as number;
 
-          const meals = safeQueryAll<SavedMealRow>(
+          const meals = await safeQueryAll<SavedMealRow>(
             db,
             `SELECT id, user_id, name, protein, carbs, fats, meal_type, ingredients, created_at, updated_at
              FROM saved_meals
@@ -192,11 +192,11 @@ export const savedMealRoutes = new Elysia({ prefix: "/api/saved-meals" })
           }
 
           // Check feature limit for free users
-          const currentCount = safeQueryAll<SavedMealRow>(
+          const currentCount = (await safeQueryAll<SavedMealRow>(
             db,
             "SELECT id FROM saved_meals WHERE user_id = ?",
             [userId]
-          ).length;
+          )).length;
 
           const limitCheck = await checkFeatureLimit(
             userId,
@@ -221,7 +221,7 @@ export const savedMealRoutes = new Elysia({ prefix: "/api/saved-meals" })
 
           const ingredientsStr = ingredients ? JSON.stringify(ingredients) : '[]';
 
-          const result = safeQuery<SavedMealRow>(
+          const result = await safeQuery<SavedMealRow>(
             db,
             `INSERT INTO saved_meals (user_id, name, protein, carbs, fats, meal_type, ingredients)
              VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -293,7 +293,7 @@ export const savedMealRoutes = new Elysia({ prefix: "/api/saved-meals" })
             userId,
           ];
 
-          const result = safeQuery<SavedMealRow>(
+          const result = await safeQuery<SavedMealRow>(
             db,
             `UPDATE saved_meals SET ${setClause}, updated_at = CURRENT_TIMESTAMP
              WHERE id = ? AND user_id = ?
@@ -341,7 +341,7 @@ export const savedMealRoutes = new Elysia({ prefix: "/api/saved-meals" })
             throw new NotFoundError("Saved meal ID is required");
           }
 
-          const result = safeExecute(
+          const result = await safeExecute(
             db,
             "DELETE FROM saved_meals WHERE id = ? AND user_id = ?",
             [mealId, userId]

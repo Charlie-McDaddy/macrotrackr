@@ -42,14 +42,14 @@ export default defineConfig({
   // global setup creates the data the tests need.
   webServer: [
     {
-      command: `bun run dev --port ${FRONTEND_PORT} --strictPort`,
+      command: `pnpm run dev --port ${FRONTEND_PORT} --strictPort`,
       url: FRONTEND_URL,
       reuseExistingServer: false,
       timeout: 120 * 1000,
       env: { VITE_AUTH_MODE: 'clerk', VITE_API_URL: BACKEND_URL },
     },
     {
-      command: `bunx vite build --outDir dist/e2e && bunx vite preview --outDir dist/e2e --port ${PREVIEW_PORT} --strictPort`,
+      command: `pnpm exec vite build --outDir dist/e2e && pnpm exec vite preview --outDir dist/e2e --port ${PREVIEW_PORT} --strictPort`,
       url: PREVIEW_URL,
       reuseExistingServer: false,
       timeout: 180 * 1000,

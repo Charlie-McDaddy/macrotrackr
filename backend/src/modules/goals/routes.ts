@@ -1,5 +1,5 @@
 // src/modules/goals/routes.ts
-import type { Database } from "bun:sqlite";
+import type { Database } from "../../db/postgres";
 import { Elysia, t } from "elysia";
 import { GoalSchemas } from "./schemas";
 import type { AuthenticatedRouteContextWithUser } from "../../types";
@@ -32,12 +32,12 @@ type GoalsRouteContext = AuthenticatedRouteContextWithUser<
  * Helper function to get the current weight from the latest weight log entry
  * Falls back to starting weight if no weight log entries exist
  */
-function getCurrentWeight(
+async function getCurrentWeight(
   db: Database,
   userId: number,
   startingWeight: number | null,
-): number | null {
-  const latestLogEntry = safeQuery<{ weight: number }>(
+): Promise<number | null> {
+  const latestLogEntry = await safeQuery<{ weight: number }>(
     db,
     "SELECT weight FROM weight_log WHERE user_id = ? ORDER BY timestamp DESC LIMIT 1",
     [userId],
@@ -55,11 +55,11 @@ function getCurrentWeight(
  * Keep the profile weight on the newest log entry, so logging a backdated
  * weight does not replace today's.
  */
-function syncProfileWeightToLatestLog(db: Database, userId: number): void {
-  const latestWeight = getCurrentWeight(db, userId, null);
+async function syncProfileWeightToLatestLog(db: Database, userId: number): Promise<void> {
+  const latestWeight = await getCurrentWeight(db, userId, null);
   if (latestWeight === null) return;
 
-  safeExecute(
+  await safeExecute(
     db,
     "UPDATE user_details SET weight = ?, updated_at = CURRENT_TIMESTAMP WHERE user_id = ?",
     [latestWeight, userId],
@@ -88,7 +88,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
             },
           );
 
-          const weightGoalsResult = safeQuery<WeightGoalRow>(
+          const weightGoalsResult = await safeQuery<WeightGoalRow>(
             db,
             "SELECT id, user_id, starting_weight, target_weight, weight_goal, start_date, target_date, calorie_target, calculated_weeks, weekly_change, daily_change, created_at, updated_at FROM weight_goals WHERE user_id = ?",
             [internalUserId],
@@ -105,7 +105,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
           }
 
           // Get current weight from weight log (or fallback to starting weight)
-          const currentWeight = getCurrentWeight(
+          const currentWeight = await getCurrentWeight(
             db,
             internalUserId!,
             weightGoalsResult.starting_weight,
@@ -157,9 +157,9 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
           context.set.status = 201;
           const initialWeightTimestamp = new Date().toISOString();
 
-          const savedGoal = withTransaction(db, () => {
+          const savedGoal = await withTransaction(db, async () => {
             // Check if a goal already exists
-            const existingGoal = safeQuery<{ id: number }>(
+            const existingGoal = await safeQuery<{ id: number }>(
               db,
               "SELECT id FROM weight_goals WHERE user_id = ?",
               [internalUserId],
@@ -207,7 +207,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
               },
             );
 
-            const savedGoalResult = safeQuery<WeightGoalRow>(
+            const savedGoalResult = await safeQuery<WeightGoalRow>(
               db,
               `INSERT INTO weight_goals (
                   user_id, starting_weight, target_weight, weight_goal, start_date, target_date,
@@ -232,7 +232,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
               throw new Error("Failed to create weight goals.");
             }
 
-            const hasWeightLogToday = safeQuery<{ id: string }>(
+            const hasWeightLogToday = await safeQuery<{ id: string }>(
               db,
               `SELECT id FROM weight_log
                WHERE user_id = ? AND substr(timestamp, 1, 10) = ?
@@ -241,7 +241,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
             );
 
             if (!hasWeightLogToday) {
-              safeExecute(
+              await safeExecute(
                 db,
                 `INSERT INTO weight_log (id, user_id, timestamp, weight)
                  VALUES (?, ?, ?, ?)`,
@@ -252,7 +252,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
                   startingWeight,
                 ],
               );
-              safeExecute(
+              await safeExecute(
                 db,
                 `UPDATE user_details
                  SET weight = ?, updated_at = CURRENT_TIMESTAMP
@@ -265,7 +265,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
           });
 
           // Get current weight from weight log (or fallback to starting weight)
-          const currentWeight = getCurrentWeight(
+          const currentWeight = await getCurrentWeight(
             db,
             internalUserId!,
             savedGoal.starting_weight,
@@ -315,7 +315,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
             throw new BadRequestError("Request body is required");
           }
 
-          const savedGoal = withTransaction(db, () => {
+          const savedGoal = await withTransaction(db, async () => {
             // Destructure payload (NO startingWeight here)
             const {
               targetWeight,
@@ -338,7 +338,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
             };
 
             // Check if a goal exists to update
-            const existingGoal = safeQuery<{
+            const existingGoal = await safeQuery<{
               id: number;
               starting_weight: number | null;
             }>(
@@ -369,7 +369,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
             );
 
             // IMPORTANT: Do NOT update starting_weight
-            const savedGoalResult = safeQuery<WeightGoalRow>(
+            const savedGoalResult = await safeQuery<WeightGoalRow>(
               db,
               `UPDATE weight_goals SET
                   target_weight = ?, weight_goal = ?, start_date = ?, target_date = ?,
@@ -403,7 +403,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
           });
 
           // Get current weight from weight log (or fallback to starting weight)
-          const currentWeight = getCurrentWeight(
+          const currentWeight = await getCurrentWeight(
             db,
             internalUserId!,
             savedGoal.starting_weight,
@@ -449,8 +449,8 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
           const { db } = context;
           const internalUserId = context.authenticatedUser.userId;
 
-          withTransaction(db, () => {
-            safeExecute(db, "DELETE FROM weight_goals WHERE user_id = ?", [
+          await withTransaction(db, async () => {
+            await safeExecute(db, "DELETE FROM weight_goals WHERE user_id = ?", [
               internalUserId,
             ]);
           });
@@ -479,7 +479,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
           const query =
             "SELECT id, timestamp, weight FROM weight_log WHERE user_id = ? ORDER BY timestamp DESC";
 
-          const logs = safeQueryAll<
+          const logs = await safeQueryAll<
             Pick<WeightLogRow, "id" | "timestamp" | "weight">
           >(db, query, [internalUserId]);
 
@@ -512,19 +512,19 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
           };
           const newId = generateId();
 
-          return withTransaction(db, () => {
+          return withTransaction(db, async () => {
             const insertWeightLogQuery = `
               INSERT INTO weight_log (id, user_id, timestamp, weight)
               VALUES (?, ?, ?, ?);
             `;
-            safeExecute(db, insertWeightLogQuery, [
+            await safeExecute(db, insertWeightLogQuery, [
               newId,
               internalUserId,
               timestamp,
               weight,
             ]);
 
-            syncProfileWeightToLatestLog(db, internalUserId!);
+            await syncProfileWeightToLatestLog(db, internalUserId!);
 
             publishUserSyncEvent(internalUserId!, "goals");
 
@@ -562,8 +562,8 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
             throw new BadRequestError("Provide a weight or a timestamp");
           }
 
-          const updatedEntry = withTransaction(db, () => {
-            const entry = safeQuery<
+          const updatedEntry = await withTransaction(db, async () => {
+            const entry = await safeQuery<
               Pick<WeightLogRow, "id" | "timestamp" | "weight">
             >(
               db,
@@ -573,7 +573,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
                RETURNING id, timestamp, weight`,
               [weight ?? null, timestamp ?? null, params?.id ?? null, internalUserId],
             );
-            if (entry) syncProfileWeightToLatestLog(db, internalUserId!);
+            if (entry) await syncProfileWeightToLatestLog(db, internalUserId!);
 
             return entry;
           });
@@ -618,11 +618,11 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
             throw new NotFoundError("Weight log entry ID is required");
           }
 
-          return withTransaction(db, () => {
+          return withTransaction(db, async () => {
             const findEntryQuery = `
               SELECT id FROM weight_log WHERE id = ? AND user_id = ?
             `;
-            const deletedEntryResult = safeQueryAll<{ id: string }>(
+            const deletedEntryResult = await safeQueryAll<{ id: string }>(
               db,
               findEntryQuery,
               [entryIdToDelete, internalUserId],
@@ -636,7 +636,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
             }
 
             const deleteQuery = "DELETE FROM weight_log WHERE id = ?";
-            const deleteResult = safeExecute(db, deleteQuery, [
+            const deleteResult = await safeExecute(db, deleteQuery, [
               entryIdToDelete,
             ]);
 
@@ -646,7 +646,7 @@ export const goalRoutes = new Elysia({ prefix: "/api/goals" })
               );
             }
 
-            syncProfileWeightToLatestLog(db, internalUserId!);
+            await syncProfileWeightToLatestLog(db, internalUserId!);
 
             publishUserSyncEvent(internalUserId!, "goals");
 

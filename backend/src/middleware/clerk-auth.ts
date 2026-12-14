@@ -5,7 +5,7 @@ import { AuthIntegrationError } from "../lib/http/errors";
 import { logger } from "../lib/observability/logger";
 import { getInternalUserId } from "../lib/auth/clerk-utils";
 import { readSessionTokenFromRequest } from "../lib/auth/session";
-import type { Database } from "bun:sqlite";
+import type { Database } from "../db/postgres";
 
 type ClerkAuthResult = {
   userId?: string;
@@ -316,7 +316,7 @@ export const clerkAuthMiddleware = clerkPlugin({
       // REST API on every request. Only fetch from Clerk when the account is
       // not linked yet (e.g. during initial /api/auth/clerk-sync).
       const linkedUser = db
-        ? (typeof db.query === "function"
+        ? await (typeof db.query === "function"
             ? db.query(
                 "SELECT id, email, first_name, last_name FROM users WHERE clerk_id = ?",
               )
@@ -363,7 +363,7 @@ export const clerkAuthMiddleware = clerkPlugin({
         lastName = clerkUser.lastName;
         imageUrl = clerkUser.imageUrl;
         internalUserId = db
-          ? getInternalUserId(db as Database, userId, email)
+          ? await getInternalUserId(db as Database, userId, email)
           : null;
       }
 

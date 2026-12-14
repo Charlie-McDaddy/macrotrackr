@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite";
+import type { Database } from "../../db/postgres";
 import { randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { generateId } from "../../utils/id-generator";
 import { consumeSyncTicket } from "./sync-ticket";
@@ -137,17 +137,17 @@ export function readSessionTokenFromRequest(request: Request): string | null {
   return cookies.get(SESSION_COOKIE_NAME) ?? null;
 }
 
-export function createSession(
+export async function createSession(
   db: Database,
   userId: number,
   options: { ip?: string | null; userAgent?: string | null } = {},
-): { token: string; sessionId: string } {
+): Promise<{ token: string; sessionId: string }> {
   const sessionId = generateId();
   const rawSecret = createRawSecret();
   const secretHash = hashSecret(rawSecret);
   const expiresAt = makeExpiryDate().toISOString();
 
-  db.prepare(
+  await db.prepare(
     `INSERT INTO sessions (id, user_id, secret_hash, expires_at, last_used_at, ip, user_agent)
      VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP, ?, ?)`,
   ).run(
@@ -165,29 +165,29 @@ export function createSession(
   };
 }
 
-export function deleteSession(db: Database, sessionId: string): void {
-  db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
+export async function deleteSession(db: Database, sessionId: string): Promise<void> {
+  await db.prepare("DELETE FROM sessions WHERE id = ?").run(sessionId);
 }
 
-export function deleteAllUserSessions(db: Database, userId: number): void {
-  db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
+export async function deleteAllUserSessions(db: Database, userId: number): Promise<void> {
+  await db.prepare("DELETE FROM sessions WHERE user_id = ?").run(userId);
 }
 
-export function deleteAllSessionsExcept(
+export async function deleteAllSessionsExcept(
   db: Database,
   userId: number,
   keepSessionId: string,
-): void {
-  db.prepare("DELETE FROM sessions WHERE user_id = ? AND id != ?").run(
+): Promise<void> {
+  await db.prepare("DELETE FROM sessions WHERE user_id = ? AND id != ?").run(
     userId,
     keepSessionId,
   );
 }
 
-export function resolveSession(
+export async function resolveSession(
   db: Database,
   request: Request,
-): ResolvedSession | null {
+): Promise<ResolvedSession | null> {
   const token = readSessionTokenFromRequest(request);
   if (!token) {
     return null;
@@ -198,7 +198,7 @@ export function resolveSession(
     return null;
   }
 
-  const row = queryStmt(
+  const row = await queryStmt(
     db,
     `SELECT s.id, s.user_id, s.secret_hash, s.expires_at, s.last_used_at,
             u.id as user_db_id, u.email, u.first_name, u.last_name
@@ -226,7 +226,7 @@ export function resolveSession(
   const now = new Date();
   const expiresAt = new Date(row.expires_at);
   if (Number.isNaN(expiresAt.getTime()) || expiresAt <= now) {
-    deleteSession(db, sessionId);
+    await deleteSession(db, sessionId);
     return null;
   }
 
@@ -241,7 +241,7 @@ export function resolveSession(
     : Number.NaN;
   if (Number.isNaN(lastUsedMs) || now.getTime() - lastUsedMs >= SESSION_TOUCH_INTERVAL_MS) {
     const nextExpiry = makeExpiryDate().toISOString();
-    queryStmt(
+    await queryStmt(
       db,
       "UPDATE sessions SET last_used_at = CURRENT_TIMESTAMP, expires_at = ? WHERE id = ?",
     ).run(nextExpiry, sessionId);

@@ -25,7 +25,7 @@ export const macroTargetRoutes = new Elysia()
           correlationId,
         });
 
-        const macroTargetResult = safeQuery<MacroTargetRow>(
+        const macroTargetResult = await safeQuery<MacroTargetRow>(
           db,
           "SELECT * FROM macro_targets WHERE user_id = ?",
           [internalUserId],
@@ -109,7 +109,7 @@ export const macroTargetRoutes = new Elysia()
           Array.isArray(macroTarget?.lockedMacros) ? macroTarget.lockedMacros : [],
         );
 
-        const savedResult = safeQuery<{
+        const savedResult = await safeQuery<{
           protein_percentage: number;
           carbs_percentage: number;
           fats_percentage: number;

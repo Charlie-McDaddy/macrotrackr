@@ -1,0 +1,10 @@
+packages:
+  - backend
+  - frontend
+nodeLinker: hoisted
+patchedDependencies:
+  "@codetrix-studio/capacitor-google-auth@3.4.0-rc.4": patches/@codetrix-studio%2Fcapacitor-google-auth@3.4.0-rc.4.patch
+allowBuilds:
+  bun: true
+  esbuild: true
+  core-js: false

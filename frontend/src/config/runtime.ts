@@ -1,9 +1,9 @@
-export type AuthMode = "clerk" | "local";
+export type AuthMode = "clerk" | "local" | "supabase";
 export type BillingMode = "managed" | "disabled";
 export type AnalyticsMode = "posthog" | "disabled";
 
 function resolveAuthMode(rawValue: string | undefined): AuthMode {
-  return rawValue === "clerk" ? "clerk" : "local";
+  return rawValue === "clerk" || rawValue === "supabase" ? rawValue : "local";
 }
 
 function resolveBillingMode(
@@ -14,7 +14,7 @@ function resolveBillingMode(
     return "disabled";
   }
 
-  if (authMode === "local") {
+  if (authMode !== "clerk") {
     return "disabled";
   }
 
@@ -25,7 +25,7 @@ export function resolveAnalyticsMode(
   rawValue: string | undefined,
   authMode: AuthMode,
 ): AnalyticsMode {
-  if (authMode === "local") {
+  if (authMode !== "clerk") {
     return "disabled";
   }
 
@@ -59,7 +59,9 @@ export const runtimeConfig = {
 } as const;
 
 export const isClerkAuthMode = runtimeConfig.AUTH_MODE === "clerk";
-export const isLocalAuthMode = runtimeConfig.AUTH_MODE === "local";
+export const isSupabaseAuthMode = runtimeConfig.AUTH_MODE === "supabase";
+// Both email/password builds use the self-hosted UI and full entitlements.
+export const isLocalAuthMode = !isClerkAuthMode;
 export const isManagedBillingMode = runtimeConfig.BILLING_MODE === "managed";
 
 export function playProductIdFor(plan: "monthly" | "yearly"): string | null {

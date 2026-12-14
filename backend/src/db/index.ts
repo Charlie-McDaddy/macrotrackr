@@ -1,6 +1,8 @@
+import { SQL } from "bun";
 import { Database } from "bun:sqlite";
 
 import { getConfig } from "../config";
+import { Postgres } from "./postgres";
 import { initializeSchema } from "./schema";
 
 function configureDatabase(db: Database) {
@@ -31,4 +33,10 @@ export function initializeDatabase(database: Database, databasePath?: string) {
   }
 
   return database;
+}
+
+export function connectPostgres(connectionString: string) {
+  const url = new URL(connectionString);
+  url.searchParams.set("search_path", "macrotrackr,pg_catalog");
+  return new Postgres(new SQL(url.href, { prepare: false }));
 }

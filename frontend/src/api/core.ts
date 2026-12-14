@@ -2,11 +2,14 @@
 
 import { type Treaty, treaty } from "@elysiajs/eden";
 
+import { isSupabaseAuthMode } from "@/config/runtime";
 import { getToken } from "@/utils/tokenStorage";
 
 import type { App } from "../../../backend/src/app";
 
-export const API_BASE_URL = import.meta.env.VITE_API_URL ?? "http://localhost:3000";
+export const API_BASE_URL = isSupabaseAuthMode
+  ? `${import.meta.env.VITE_SUPABASE_URL?.replace(/\/+$/, "")}/functions/v1`
+  : import.meta.env.VITE_API_URL ?? "http://localhost:3000";
 
 export function getFullUrl(path: string): string {
   const base = API_BASE_URL.replace(/\/+$/, "");
@@ -92,6 +95,10 @@ export class ApiClient {
   }
 
   async getAuthToken(): Promise<string | null> {
+    if (isSupabaseAuthMode) {
+      const { accessToken } = await import("./supabase");
+      return accessToken();
+    }
     if (!this.authTokenProviderInitialized) {
       throw new ApiError(
         "Auth token provider has not been initialized",
@@ -151,7 +158,7 @@ export const api: Treaty.Create<App> = treaty<App>(
   {
     keepDomain: true,
     parseDate: false,
-    fetch: { credentials: "include", cache: "no-store" },
+    fetch: { credentials: isSupabaseAuthMode ? "omit" : "include", cache: "no-store" },
     headers: () => apiClient.getHeaders({ includeContentType: false }),
   },
 );

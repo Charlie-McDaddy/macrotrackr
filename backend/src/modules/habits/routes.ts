@@ -91,7 +91,7 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
             ORDER BY created_at DESC
           `;
 
-          const habitsResult = safeQueryAll(db, query, [internalUserId]) as HabitRow[];
+          const habitsResult = await safeQueryAll(db, query, [internalUserId]) as HabitRow[];
 
           return habitsResult.map((habit) => toHabitResponse(habit, date));
         },
@@ -123,11 +123,11 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
 
           // Check current habit count before creating new one
           const currentHabitCount =
-            safeQuery<{ count: number }>(
+            (await safeQuery<{ count: number }>(
               db,
-              "SELECT COUNT(*) as count FROM habits WHERE user_id = ?",
+              "SELECT CAST(COUNT(*) AS INTEGER) AS count FROM habits WHERE user_id = ?",
               [internalUserId]
-            )?.count ?? 0;
+            ))?.count ?? 0;
 
           // Check if user can create another habit based on Free/Pro limits
           const featureLimitResult = await checkFeatureLimit(
@@ -175,7 +175,7 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `;
 
-          safeExecute(db, query, [
+          await safeExecute(db, query, [
             id,
             internalUserId,
             title,
@@ -263,7 +263,7 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
             SELECT id, frequency, period_date FROM habits 
             WHERE id = ? AND user_id = ?
           `;
-          const existingHabit = safeQuery<
+          const existingHabit = await safeQuery<
             Pick<HabitRow, "id" | "frequency" | "period_date">
           >(db, checkQuery, [habitId, internalUserId]);
 
@@ -284,7 +284,7 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
             WHERE id = ? AND user_id = ?
           `;
 
-          safeExecute(db, updateQuery, [
+          await safeExecute(db, updateQuery, [
             title,
             iconName,
             current,
@@ -355,7 +355,7 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
             SELECT id FROM habits 
             WHERE id = ? AND user_id = ?
           `;
-          const existingHabit = safeQuery(db, checkQuery, [
+          const existingHabit = await safeQuery(db, checkQuery, [
             habitId,
             internalUserId,
           ]);
@@ -369,7 +369,7 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
             WHERE id = ? AND user_id = ?
           `;
 
-          safeExecute(db, deleteQuery, [habitId, internalUserId]);
+          await safeExecute(db, deleteQuery, [habitId, internalUserId]);
 
           publishUserSyncEvent(internalUserId, "habits");
 
@@ -402,7 +402,7 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
             date: string;
           };
 
-          const habit = safeQuery<HabitRow>(
+          const habit = await safeQuery<HabitRow>(
             db,
             "SELECT * FROM habits WHERE id = ? AND user_id = ?",
             [habitId, internalUserId]
@@ -428,7 +428,7 @@ export const habitRoutes = new Elysia({ prefix: "/api/habits" })
               : new Date().toISOString()
             : null;
 
-          safeExecute(
+          await safeExecute(
             db,
             `UPDATE habits
              SET current = ?, is_complete = ?, completed_at = ?, period_date = ?

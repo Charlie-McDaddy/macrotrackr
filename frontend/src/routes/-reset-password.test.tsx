@@ -7,6 +7,7 @@ import { Route } from "@/routes/reset-password";
 let authMode: "clerk" | "local" = "local";
 
 vi.mock("@/config/runtime", () => ({
+  isSupabaseAuthMode: false,
   get isLocalAuthMode() {
     return authMode === "local";
   },

@@ -1,4 +1,4 @@
-import type { Database } from "bun:sqlite";
+import type { Database } from "../../db/postgres";
 import { safeQuery } from "../data/database";
 import { logger } from "../observability/logger";
 
@@ -6,11 +6,11 @@ import { logger } from "../observability/logger";
  * Get internal user ID from Clerk ID
  * This is a shared utility for all route modules
  */
-export function getInternalUserId(
+export async function getInternalUserId(
   db: Database,
   clerkUserId: string | null,
   _email?: string | null
-): number | null {
+): Promise<number | null> {
   if (!clerkUserId) {
     logger.debug("[getInternalUserId] No clerkUserId provided");
     return null;
@@ -19,7 +19,7 @@ export function getInternalUserId(
   logger.debug({ clerkUserId }, "[getInternalUserId] Looking up user");
 
   // First try to find by Clerk ID
-  const userByClerkId = safeQuery<{ id: number; email: string }>(
+  const userByClerkId = await safeQuery<{ id: number; email: string }>(
     db,
     "SELECT id, email FROM users WHERE clerk_id = ?",
     [clerkUserId]

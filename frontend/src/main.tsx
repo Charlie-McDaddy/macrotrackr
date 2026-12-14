@@ -7,7 +7,7 @@ import { AuthLoadingScreen } from "@/components/auth/AuthLoadingScreen";
 
 import { initializeAuthTokenProvider } from "./api/core";
 import { shouldMountClerk } from "./config/clerkRuntime";
-import { isClerkAuthMode, runtimeConfig } from "./config/runtime";
+import { isClerkAuthMode, isSupabaseAuthMode, runtimeConfig } from "./config/runtime";
 import { loadPostHog } from "./lib/posthogClient";
 import PostHogUserSync from "./lib/posthogIntegration";
 import { ProductAnalyticsProvider } from "./lib/productAnalytics";
@@ -153,7 +153,7 @@ const rootElement = (
               return true;
             },
           },
-          buster: "macrotrackr-v1",
+          buster: isSupabaseAuthMode ? "macrotrackr-supabase-v1" : "macrotrackr-v1",
         }}
       >
         {shouldMountClerk ? (
@@ -176,6 +176,35 @@ const rootElement = (
 // every component, and the dynamic import is what keeps @clerk/react out of the
 // entry chunk.
 async function bootstrap() {
+  if (isSupabaseAuthMode) {
+    const { supabaseAuth } = await import("./api/supabase");
+    const auth = supabaseAuth();
+    // Consume confirmation and password-recovery links before the router starts.
+    const { data } = await auth.getSession();
+    let account = data.session?.user.id;
+    const accountKey = "macrotrackr-supabase-account";
+    if (localStorage.getItem(accountKey) !== (account ?? null)) {
+      await queryCachePersister.removeClient();
+    }
+    auth.onAuthStateChange((_event, session) => {
+      const next = session?.user.id;
+      if (next) localStorage.setItem(accountKey, next);
+      else localStorage.removeItem(accountKey);
+      if (next === account) return;
+      const previous = account;
+      account = next;
+      if (previous) {
+        queryClient.clear();
+        void import("./hooks/queries/macro/entryStore").then(({ clearSignedOutAccount }) =>
+          clearSignedOutAccount(),
+        );
+      }
+      // Auth callbacks must finish before a query asks the SDK for a token.
+      window.setTimeout(() => {
+        void queryClient.invalidateQueries({ queryKey: ["auth"] });
+      }, 0);
+    });
+  }
   if (shouldMountClerk) {
     await import("./hooks/auth/registerClerkAuthHooks");
   }

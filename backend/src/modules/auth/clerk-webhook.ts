@@ -1,7 +1,7 @@
 // src/modules/auth/clerk-webhook.ts
 import { Elysia } from "elysia";
 import { WebhookVerificationError, Webhook as SvixWebhook } from "svix";
-import type { Database } from "bun:sqlite";
+import type { Database } from "../../db/postgres";
 import { config } from "../../config";
 import { logger } from "../../lib/observability/logger";
 import { safeQuery, safeExecute } from "../../lib/data/database";
@@ -63,7 +63,7 @@ function getPrimaryEmail(event: ClerkWebhookEvent): string | undefined {
 /**
  * Handle user.created event from Clerk
  */
-function handleUserCreated(database: Database, event: ClerkWebhookEvent) {
+async function handleUserCreated(database: Database, event: ClerkWebhookEvent) {
   const clerkUserId = event.data.id;
   const email = getPrimaryEmail(event);
   const firstName = event.data.first_name ?? "";
@@ -77,14 +77,14 @@ function handleUserCreated(database: Database, event: ClerkWebhookEvent) {
   logger.info({ clerkUserId, email }, "Processing Clerk user.created webhook");
 
   // Only update already-linked users. New users are created by /api/auth/clerk-sync.
-  const existingUser = safeQuery<{ id: number }>(
+  const existingUser = await safeQuery<{ id: number }>(
     database,
     "SELECT id FROM users WHERE clerk_id = ?",
     [clerkUserId]
   );
 
   if (existingUser) {
-    safeExecute(
+    await safeExecute(
       database,
       "UPDATE users SET first_name = ?, last_name = ? WHERE id = ?",
       [firstName, lastName, existingUser.id]
@@ -105,7 +105,7 @@ function handleUserCreated(database: Database, event: ClerkWebhookEvent) {
 /**
  * Handle user.updated event from Clerk
  */
-function handleUserUpdated(database: Database, event: ClerkWebhookEvent) {
+async function handleUserUpdated(database: Database, event: ClerkWebhookEvent) {
   const clerkUserId = event.data.id;
   const email = getPrimaryEmail(event);
   const firstName = event.data.first_name ?? "";
@@ -113,7 +113,7 @@ function handleUserUpdated(database: Database, event: ClerkWebhookEvent) {
 
   logger.info({ clerkUserId }, "Processing Clerk user.updated webhook");
 
-  const existingUser = safeQuery<{ id: number }>(
+  const existingUser = await safeQuery<{ id: number }>(
     database,
     "SELECT id FROM users WHERE clerk_id = ?",
     [clerkUserId]
@@ -128,7 +128,7 @@ function handleUserUpdated(database: Database, event: ClerkWebhookEvent) {
   }
 
   if (email) {
-    const emailOwner = safeQuery<{ id: number }>(
+    const emailOwner = await safeQuery<{ id: number }>(
       database,
       "SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND (clerk_id IS NULL OR clerk_id != ?)",
       [email, clerkUserId],
@@ -139,7 +139,7 @@ function handleUserUpdated(database: Database, event: ClerkWebhookEvent) {
         { clerkUserId, existingUserId: emailOwner.id },
         "Skipping Clerk email update because the email belongs to another user",
       );
-      safeExecute(
+      await safeExecute(
         database,
         "UPDATE users SET first_name = ?, last_name = ? WHERE clerk_id = ?",
         [firstName, lastName, clerkUserId],
@@ -149,7 +149,7 @@ function handleUserUpdated(database: Database, event: ClerkWebhookEvent) {
   }
 
   if (!email) {
-    safeExecute(
+    await safeExecute(
       database,
       "UPDATE users SET first_name = ?, last_name = ? WHERE clerk_id = ?",
       [firstName, lastName, clerkUserId],
@@ -157,7 +157,7 @@ function handleUserUpdated(database: Database, event: ClerkWebhookEvent) {
     return;
   }
 
-  safeExecute(
+  await safeExecute(
     database,
     "UPDATE users SET email = ?, first_name = ?, last_name = ? WHERE clerk_id = ?",
     [email, firstName, lastName, clerkUserId]
@@ -167,20 +167,20 @@ function handleUserUpdated(database: Database, event: ClerkWebhookEvent) {
 /**
  * Handle user.deleted event from Clerk
  */
-function handleUserDeleted(database: Database, event: ClerkWebhookEvent) {
+async function handleUserDeleted(database: Database, event: ClerkWebhookEvent) {
   const clerkUserId = event.data.id;
 
   logger.info({ clerkUserId }, "Processing Clerk user.deleted webhook");
 
   // Find and delete user from our database
-  const user = safeQuery<{ id: number }>(
+  const user = await safeQuery<{ id: number }>(
     database,
     "SELECT id FROM users WHERE clerk_id = ?",
     [clerkUserId]
   );
 
   if (user) {
-    safeExecute(database, "DELETE FROM users WHERE id = ?", [user.id]);
+    await safeExecute(database, "DELETE FROM users WHERE id = ?", [user.id]);
     logger.info({ userId: user.id, clerkUserId }, "Deleted user from database");
   }
 }
@@ -240,13 +240,13 @@ export const clerkWebhookHandler = new Elysia().post(
         // Handle different event types
         switch (event.type) {
           case "user.created":
-            handleUserCreated(db, event);
+            await handleUserCreated(db, event);
             break;
           case "user.updated":
-            handleUserUpdated(db, event);
+            await handleUserUpdated(db, event);
             break;
           case "user.deleted":
-            handleUserDeleted(db, event);
+            await handleUserDeleted(db, event);
             break;
           default:
             logger.debug({ eventType: event.type }, "Unhandled webhook event");

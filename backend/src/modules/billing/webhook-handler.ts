@@ -1,6 +1,6 @@
 // src/modules/billing/webhook-handler.ts
 import { Elysia, t } from "elysia";
-import type { Database } from "bun:sqlite";
+import type { Database } from "../../db/postgres";
 import type Stripe from "stripe";
 import { logger } from "../../lib/observability/logger";
 import {
@@ -117,7 +117,7 @@ export const webhookHandler = new Elysia({ name: "webhookHandler" }).post(
 
       // Deduplication: check if event ID already processed
       const eventId = normalizedEvent.id;
-      const eventExists = ctx.db
+      const eventExists = await ctx.db
         .prepare("SELECT 1 FROM stripe_events WHERE id = ?")
         .get(eventId);
       if (eventExists) {
@@ -155,7 +155,7 @@ export const webhookHandler = new Elysia({ name: "webhookHandler" }).post(
       }
 
       // Insert event ID into stripe_events for deduplication
-      ctx.db.prepare("INSERT INTO stripe_events (id) VALUES (?)").run(eventId);
+      await ctx.db.prepare("INSERT INTO stripe_events (id) VALUES (?)").run(eventId);
 
       ctx.set.status = 200;
       return {
@@ -251,7 +251,7 @@ async function handleSubscriptionEvent(
   const plan = resolveSubscriptionPlan(subscription);
 
   // Find user by Stripe customer ID
-  const user = db
+  const user = await db
     .prepare("SELECT id FROM users WHERE stripe_customer_id = ?")
     .get(customerId) as { id: number } | undefined;
 

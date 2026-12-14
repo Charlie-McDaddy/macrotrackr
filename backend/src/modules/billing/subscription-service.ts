@@ -1,6 +1,6 @@
 // src/modules/billing/subscription-service.ts
 
-import type { Database } from "bun:sqlite";
+import type { Database } from "../../db/postgres";
 import type Stripe from "stripe";
 import { logger } from "../../lib/observability/logger";
 import { safeQuery, safeExecute, withTransaction } from "../../lib/data/database";
@@ -93,15 +93,15 @@ export class SubscriptionService {
     currentPeriodEnd: string
   ): Promise<SubscriptionRecord> {
     const db = getDb();
-    const record = withTransaction(db, () => {
+    const record = await withTransaction(db, async () => {
       try {
-        const existing = safeQuery<SubscriptionRecord>(
+        const existing = await safeQuery<SubscriptionRecord>(
           db,
           "SELECT * FROM subscriptions WHERE provider = ? AND provider_subscription_id = ?",
           [provider, providerSubscriptionId]
         );
         if (existing) {
-          safeExecute(
+          await safeExecute(
             db,
             `UPDATE subscriptions 
              SET status = ?, current_period_end = ?, updated_at = CURRENT_TIMESTAMP 
@@ -120,7 +120,7 @@ export class SubscriptionService {
           );
         } else {
           const subscriptionId = generateId();
-          safeExecute(
+          await safeExecute(
             db,
             `INSERT INTO subscriptions (id, user_id, provider, provider_subscription_id, status, current_period_end)
              VALUES (?, ?, ?, ?, ?, ?)`,
@@ -148,12 +148,12 @@ export class SubscriptionService {
           status === "active" ? "pro"
           : status === "canceled" ? "canceled"
           : "free";
-        safeExecute(
+        await safeExecute(
           db,
           "UPDATE users SET subscription_status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
           [userStatus, userId]
         );
-        const updated = safeQuery<SubscriptionRecord>(
+        const updated = await safeQuery<SubscriptionRecord>(
           db,
           "SELECT * FROM subscriptions WHERE provider = ? AND provider_subscription_id = ?",
           [provider, providerSubscriptionId]
@@ -184,7 +184,7 @@ export class SubscriptionService {
     const db = getDb();
     const cacheService = getCacheService();
     try {
-      const user = safeQuery<{
+      const user = await safeQuery<{
         subscription_status: "free" | "pro" | "canceled";
         stripe_customer_id: string | null;
       }>(
@@ -195,7 +195,7 @@ export class SubscriptionService {
       if (!user) {
         throw new NotFoundError("User not found");
       }
-      const subscription = safeQuery<SubscriptionRecord>(
+      const subscription = await safeQuery<SubscriptionRecord>(
         db,
         `SELECT * FROM subscriptions 
          WHERE user_id = ? AND status IN ('active', 'past_due') 
@@ -264,7 +264,7 @@ export class SubscriptionService {
   ): Promise<void> {
     const db = getDb();
     try {
-      const result = safeExecute(
+      const result = await safeExecute(
         db,
         "UPDATE users SET stripe_customer_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?",
         [customerId, userId]
@@ -299,9 +299,9 @@ export class SubscriptionService {
     providerSubscriptionId: string
   ): Promise<void> {
     const db = getDb();
-    withTransaction(db, () => {
+    await withTransaction(db, async () => {
       try {
-        const result = safeExecute(
+        const result = await safeExecute(
           db,
           `UPDATE subscriptions 
            SET status = 'canceled', updated_at = CURRENT_TIMESTAMP 
@@ -311,7 +311,7 @@ export class SubscriptionService {
         if (result.changes === 0) {
           throw new NotFoundError("Subscription not found");
         }
-        safeExecute(
+        await safeExecute(
           db,
           "UPDATE users SET subscription_status = 'canceled', updated_at = CURRENT_TIMESTAMP WHERE id = ?",
           [userId]
@@ -351,7 +351,7 @@ export class SubscriptionService {
   static async getOrCreatePlayAccountToken(userId: number): Promise<string> {
     const db = getDb();
     try {
-      const existing = safeQuery<{ play_obfuscated_account_id: string | null }>(
+      const existing = await safeQuery<{ play_obfuscated_account_id: string | null }>(
         db,
         "SELECT play_obfuscated_account_id FROM users WHERE id = ?",
         [userId]
@@ -372,7 +372,7 @@ export class SubscriptionService {
         .map((byte) => byte.toString(16).padStart(2, "0"))
         .join("");
 
-      safeExecute(
+      await safeExecute(
         db,
         `UPDATE users SET play_obfuscated_account_id = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ? AND play_obfuscated_account_id IS NULL`,
@@ -381,7 +381,7 @@ export class SubscriptionService {
 
       // Re-read rather than returning the generated value: a concurrent call
       // may have won, and both callers must end up with the same token.
-      const stored = safeQuery<{ play_obfuscated_account_id: string | null }>(
+      const stored = await safeQuery<{ play_obfuscated_account_id: string | null }>(
         db,
         "SELECT play_obfuscated_account_id FROM users WHERE id = ?",
         [userId]
@@ -408,7 +408,7 @@ export class SubscriptionService {
   ): Promise<number | null> {
     const db = getDb();
     try {
-      const row = safeQuery<{ id: number }>(
+      const row = await safeQuery<{ id: number }>(
         db,
         "SELECT id FROM users WHERE play_obfuscated_account_id = ?",
         [accountToken]
@@ -437,7 +437,7 @@ export class SubscriptionService {
   ): Promise<SubscriptionRecord | null> {
     const db = getDb();
     try {
-      const subscription = safeQuery<SubscriptionRecord>(
+      const subscription = await safeQuery<SubscriptionRecord>(
         db,
         `SELECT * FROM subscriptions
          WHERE user_id = ? AND status IN ('active', 'past_due')
@@ -543,7 +543,7 @@ export class SubscriptionService {
   static async hasActiveProSubscription(userId: number): Promise<boolean> {
     const db = getDb();
     try {
-      const subscription = safeQuery<SubscriptionRecord>(
+      const subscription = await safeQuery<SubscriptionRecord>(
         db,
         `SELECT * FROM subscriptions
          WHERE user_id = ? AND status = 'active'`,

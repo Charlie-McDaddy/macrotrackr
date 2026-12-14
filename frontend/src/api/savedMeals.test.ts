@@ -5,6 +5,7 @@ import { savedMealsApi } from "./savedMeals";
 
 vi.mock("../config/runtime", () => ({
   isLocalAuthMode: false,
+  isSupabaseAuthMode: false,
 }));
 
 function createJsonResponse(body: unknown, init?: ResponseInit) {

@@ -31,7 +31,7 @@ export const macroPartialDayRoutes = new Elysia()
       const startDate = query.startDate as string;
       const fromDate = isPro || startDate > cutoff ? startDate : cutoff;
 
-      const rows = safeQueryAll<{ entry_date: string }>(
+      const rows = await safeQueryAll<{ entry_date: string }>(
         db,
         `SELECT entry_date FROM partial_days
          WHERE user_id = ? AND entry_date >= ? AND entry_date <= ?
@@ -65,12 +65,12 @@ export const macroPartialDayRoutes = new Elysia()
       }
 
       const result = partial
-        ? safeExecute(
+        ? await safeExecute(
             db,
-            "INSERT OR IGNORE INTO partial_days (user_id, entry_date) VALUES (?, ?)",
+            "INSERT INTO partial_days (user_id, entry_date) VALUES (?, ?) ON CONFLICT DO NOTHING",
             [userId, date],
           )
-        : safeExecute(
+        : await safeExecute(
             db,
             "DELETE FROM partial_days WHERE user_id = ? AND entry_date = ?",
             [userId, date],

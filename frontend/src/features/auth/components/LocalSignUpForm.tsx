@@ -32,12 +32,17 @@ export function LocalSignUpForm({
     },
     onSubmit: async ({ value }) => {
       try {
-        await authApi.register({
+        const registration = await authApi.register({
           email: value.email.trim().toLowerCase(),
           password: value.password,
           firstName: value.firstName.trim(),
           lastName: value.lastName.trim(),
         });
+        if (registration?.confirmationRequired) {
+          showNotification("Check your email to confirm your account before signing in.", "success");
+          onSwitchToSignIn();
+          return;
+        }
         await queryClient.invalidateQueries({
           queryKey: queryKeys.auth.session(),
         });

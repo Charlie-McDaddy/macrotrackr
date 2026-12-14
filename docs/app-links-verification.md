@@ -25,12 +25,12 @@ the same array.
 ## Checking it
 
 ```bash
-cd frontend && bun run verify:assetlinks
+cd frontend && pnpm run verify:assetlinks
 ```
 
 That validates the file: correct relation and namespace, package name matches
 `com.macrotrackr.app`, and every fingerprint is a real uppercase
-colon-separated SHA-256. It runs as part of `bun run lint`, so a bad edit
+colon-separated SHA-256. It runs as part of `pnpm run lint`, so a bad edit
 fails CI.
 
 After deploying, confirm on a device:

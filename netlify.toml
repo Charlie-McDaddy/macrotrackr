@@ -1,0 +1,15 @@
+[build]
+  command = "pnpm run build:netlify"
+  publish = "frontend/dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+  PNPM_VERSION = "12.10.1"
+
+[dev]
+  framework = "#custom"
+  command = "pnpm --dir frontend run dev --port 5174 --strictPort"
+  targetPort = 5174
+  port = 5173
+  publish = "frontend/dist"
+  autoLaunch = false

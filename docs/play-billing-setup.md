@@ -159,8 +159,8 @@ even for testing.
 
 ```bash
 cd frontend
-bun run build
-bunx cap sync android
+pnpm run build
+pnpm exec cap sync android
 cd android && ./gradlew bundleRelease
 ```
 
@@ -169,7 +169,7 @@ tester, and install through the Play link. Then add the account under
 **Monetise → Licence testing** so purchases are free and renew on a fast
 schedule.
 
-> `bunx cap sync android` regenerates `capacitor.config.json` inside
+> `pnpm exec cap sync android` regenerates `capacitor.config.json` inside
 > `android/` and `ios/`. Those files are gitignored build artifacts. Edit
 > `frontend/capacitor.config.ts` instead, never the generated copies.
 

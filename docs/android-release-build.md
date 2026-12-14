@@ -10,7 +10,7 @@ build if it was synced from a dev profile (`server.hostname` other than
 Always build from a prod sync:
 
 ```bash
-cd frontend && bun run cap:sync:prod
+cd frontend && pnpm run cap:sync:prod
 ```
 
 The guard only covers the webview origin. It cannot tell you whether the JS
